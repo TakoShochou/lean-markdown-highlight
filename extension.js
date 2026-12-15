@@ -35,11 +35,6 @@ function extractMarkdownBlocks(document) {
         const lines = body.split('\n');
         let offset = bodyStart;
 
-        for (const text of lines) {
-            lines.push; // no-op
-            blocks.push;
-        }
-
         const blockLines = [];
         for (const text of lines) {
             blockLines.push({ text, offset });
