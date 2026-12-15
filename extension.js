@@ -2,14 +2,26 @@ const vscode = require('vscode');
 
 const decorationTypes = {
   text: vscode.window.createTextEditorDecorationType({
-    color: '#a7a7a7',
+    color: '#777',
   }),
   heading: vscode.window.createTextEditorDecorationType({
     fontWeight: 'bold',
     color: '#569CD6',
   }),
   list: vscode.window.createTextEditorDecorationType({
-    color: '#c9a11c',
+    color: '#977a1b',
+  }),
+  listBold: vscode.window.createTextEditorDecorationType({
+    // color: '#c9a11c',
+    fontWeight: 'bold',
+  }),
+  listItalic: vscode.window.createTextEditorDecorationType({
+    // color: '#c9a11c',
+    fontStyle: 'italic',
+  }),
+  listCode: vscode.window.createTextEditorDecorationType({
+    // color: '#CE9178',
+    fontFamily: 'monospace',
   }),
   bold: vscode.window.createTextEditorDecorationType({
     fontWeight: 'bold',
@@ -129,9 +141,7 @@ function analyzeBlock(document, lines, result) {
     const content = text.slice(indent);
     const base = line.offset + indent;
 
-    // 見出し：共通インデント除去後の追加インデントも許容
     const heading = content.match(/^[ \t]*(#{1,6})[ \t]+(.+?)\s*#*$/);
-
 
     if (heading) {
       const start = base + heading[0].indexOf('#');
@@ -145,12 +155,62 @@ function analyzeBlock(document, lines, result) {
       continue;
     }
 
-    // リスト：相対インデントを残してマーカーを装飾
     const list = content.match(/^([ \t]*)([-*+]|\d+[.)])[ \t]+/);
+
     if (list) {
-      const start = base + list[1].length;
-      const end = base + content.length;
-      addRange(document, result, 'list', start, end);
+      const listStart = base + list[1].length;
+      const listEnd = base + content.length;
+
+      addInline(document, content, base, result, true);
+
+      const inlineRanges = findInlineRanges(content);
+
+      let cursor = listStart;
+
+      for (const range of inlineRanges) {
+        const start = base + range.start;
+        const end = base + range.end;
+
+        if (cursor < start) {
+          addRange(document, result, 'list', cursor, start);
+        }
+
+        cursor = Math.max(cursor, end);
+      }
+
+      if (cursor < listEnd) {
+        addRange(document, result, 'list', cursor, listEnd);
+      }
+
+      continue;
+    }
+
+    const inlineRanges = findInlineRanges(content);
+
+    let cursor = 0;
+
+    for (const range of inlineRanges) {
+      if (cursor < range.start) {
+        addRange(
+          document,
+          result,
+          'text',
+          base + cursor,
+          base + range.start
+        );
+      }
+
+      cursor = Math.max(cursor, range.end);
+    }
+
+    if (cursor < content.length) {
+      addRange(
+        document,
+        result,
+        'text',
+        base + cursor,
+        base + content.length
+      );
     }
 
     addInline(document, content, base, result);
@@ -158,12 +218,10 @@ function analyzeBlock(document, lines, result) {
 }
 
 
-function addInline(document, text, base, result) {
-  const patterns = [
-    {
-      kind: 'code',
-      regex: /`([^`]+)`/g,
-    },
+function findInlineRanges(text) {
+  const ranges = [];
+  const codeRegex = /`([^`]+)`/g;
+  const emphasisPatterns = [
     {
       kind: 'bold',
       regex: /\*\*(.+?)\*\*|__(.+?)__/g,
@@ -174,16 +232,74 @@ function addInline(document, text, base, result) {
     },
   ];
 
-  for (const { kind, regex } of patterns) {
-    for (const match of text.matchAll(regex)) {
-      addRange(
-        document,
-        result,
-        kind,
-        base + match.index,
-        base + match.index + match[0].length
-      );
+  // 先にコード範囲を確定する。
+  const codeRanges = [];
+
+  for (const match of text.matchAll(codeRegex)) {
+    const range = {
+      kind: 'code',
+      start: match.index,
+      end: match.index + match[0].length,
+    };
+
+    codeRanges.push(range);
+    ranges.push(range);
+  }
+
+  // コード範囲の外側だけを強調記法の解析対象にする。
+  let segmentStart = 0;
+
+  for (const code of codeRanges) {
+    if (segmentStart < code.start) {
+      const segment = text.slice(segmentStart, code.start);
+
+      for (const { kind, regex } of emphasisPatterns) {
+        for (const match of segment.matchAll(regex)) {
+          ranges.push({
+            kind,
+            start: segmentStart + match.index,
+            end: segmentStart + match.index + match[0].length,
+          });
+        }
+      }
     }
+
+    segmentStart = code.end;
+  }
+
+  if (segmentStart < text.length) {
+    const segment = text.slice(segmentStart);
+
+    for (const { kind, regex } of emphasisPatterns) {
+      for (const match of segment.matchAll(regex)) {
+        ranges.push({
+          kind,
+          start: segmentStart + match.index,
+          end: segmentStart + match.index + match[0].length,
+        });
+      }
+    }
+  }
+
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+
+function addInline(document, text, base, result, inList = false) {
+  const ranges = findInlineRanges(text);
+
+  for (const range of ranges) {
+    const kind = inList
+      ? `list${range.kind[0].toUpperCase()}${range.kind.slice(1)}`
+      : range.kind;
+
+    addRange(
+      document,
+      result,
+      kind,
+      base + range.start,
+      base + range.end
+    );
   }
 }
 
@@ -194,11 +310,15 @@ function update(editor) {
   }
 
   const result = {
+    text: [],
     heading: [],
     list: [],
     bold: [],
     italic: [],
     code: [],
+    listBold: [],
+    listItalic: [],
+    listCode: [],
   };
 
   const blocks = extractMarkdownBlocks(editor.document);
