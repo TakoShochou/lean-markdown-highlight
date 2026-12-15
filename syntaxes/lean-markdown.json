@@ -6,6 +6,7 @@
       "begin": "(?<=/-)md(?=\\s|$)",
       "end": "(?=-/)",
       "name": "meta.embedded.block.markdown.lean",
+      "contentName": "comment.markdown.lean",
       "patterns": [
         {
           "match": "^[ \\t]*(#{1,6})[ \\t]+.*$",
