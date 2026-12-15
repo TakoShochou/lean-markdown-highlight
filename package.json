@@ -4,6 +4,14 @@
   "description": "Markdown syntax highlighting in Lean comments",
   "version": "0.0.1",
   "publisher": "takosochou",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TakoShochou/lean-markdown-highlight.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TakoShochou/lean-markdown-highlight/issues"
+  },
+  "homepage": "https://github.com/TakoShochou/lean-markdown-highlight#readme",
   "engines": {
     "vscode": "^1.105.0"
   },
