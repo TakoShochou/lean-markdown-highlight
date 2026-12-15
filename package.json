@@ -1,0 +1,29 @@
+{
+  "name": "lean-markdown-highlight",
+  "displayName": "Lean Markdown Highlight",
+  "description": "Markdown syntax highlighting in Lean comments",
+  "version": "0.0.1",
+  "publisher": "takosochou",
+  "engines": {
+    "vscode": "^1.105.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:lean4"
+  ],
+  "main": "./extension.js",
+  "extensionDependencies": [
+    "leanprover.lean4"
+  ],
+  "contributes": {
+    "grammars": [
+      {
+        "scopeName": "injection.lean-markdown-highlight",
+        "path": "./syntaxes/lean-markdown.json",
+        "injectTo": ["source.lean4"]
+      }
+    ]
+  }
+}

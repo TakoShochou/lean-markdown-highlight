@@ -1,0 +1,38 @@
+{
+  "scopeName": "injection.lean-markdown-highlight",
+  "injectionSelector": "L:comment.block.lean4",
+  "patterns": [
+    {
+      "begin": "(?<=/-)md(?=\\s|$)",
+      "end": "(?=-/)",
+      "name": "meta.embedded.block.markdown.lean",
+      "patterns": [
+        {
+          "match": "^[ \\t]*(#{1,6})[ \\t]+.*$",
+          "name": "markup.heading.markdown",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.heading.markdown"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]*([-*+]|[0-9]+[.)])(?=[ \\t]+)",
+          "name": "punctuation.definition.list.markdown"
+        },
+        {
+          "match": "`[^`]+`",
+          "name": "markup.inline.raw.string.markdown"
+        },
+        {
+          "match": "\\*\\*.+?\\*\\*|__.+?__",
+          "name": "markup.bold.markdown"
+        },
+        {
+          "match": "(?<!\\*)\\*(?!\\*).+?(?<!\\*)\\*(?!\\*)|(?<!_)_(?!_).+?(?<!_)_(?!_)",
+          "name": "markup.italic.markdown"
+        }
+      ]
+    }
+  ]
+}
