@@ -324,28 +324,33 @@ function analyzeBlock(document, lines) {
  * @returns {Array<Array<{text: string, offset: number}>>}
  */
 function extractMarkdownBlocks(document) {
-  const source = document.getText();
-  const blocks = [];
 
   // ブロック形式: /-md ... -/
   const blockRegex = /\/-md\b([\s\S]*?)-\//g;
-  let match;
 
-  while ((match = blockRegex.exec(source)) !== null) {
-    const bodyStart = match.index + match[0].indexOf(match[1]);
-    const body = match[1];
-    const lines = body.split('\n');
-    let offset = bodyStart;
+  /**
+   * @typedef {Array<{text: string, offset: number}>} ReturnItem
+   * @type {Array<ReturnItem>}
+   */
+  const blocks = document.getText().matchAll(blockRegex)
+    .map(match => {
+      // match[0] : /-mdからはじまって-/で終わるまでの文字列
+      // match[1] : /-mdと-/の間にある文字列（改行含む）
+      const bodyStart = match.index + match[0].indexOf(match[1]);
 
-    const blockLines = [];
-    for (const text of lines) {
-      blockLines.push({ text, offset });
-      offset += text.length + 1;
-    }
+      /** @type {ReturnItem} */
+      return match[1].split('\n').reduce(
+        /**
+         * @param {[ReturnItem, number]} _
+         * @param {string} text
+         * @returns {[ReturnItem, number]}
+        */
+        ([acc, offset], text) => [[...acc, {text, offset}], offset + text.length + 1]
+      , /**@type {[ReturnItem, number]} */
+      [[], bodyStart])[0];
+    }).toArray();
 
-    blocks.push(blockLines);
-  }
-
+  // TODO refactor from this line
   // 行形式: --md ... --/md
   let active = false;
   let lineLines = [];
@@ -362,9 +367,9 @@ function extractMarkdownBlocks(document) {
         blocks.push(lineLines);
         active = false;
         lineLines = [];
-      }
+      } // if
       continue;
-    }
+    } // if
 
     if (!active) continue;
 
@@ -379,26 +384,26 @@ function extractMarkdownBlocks(document) {
         text: comment[2],
         offset: document.offsetAt(
           new vscode.Position(lineNumber, prefixLength)
-        ),
-      });
+        ), // offsetAt
+      }); // lineLines.push
     } else if (line.text.trim() === '') {
       lineLines.push({
         text: '',
         offset: document.offsetAt(
           new vscode.Position(lineNumber, line.text.length)
-        ),
-      });
+        ), // offsetAt
+      }); // lineLines.push
     } else {
       blocks.push(lineLines);
       active = false;
       lineLines = [];
-    }
-  }
+    } // if
+  } // for
 
   if (active) blocks.push(lineLines);
 
   return blocks;
-}
+} // function extractMarkdownBlocks
 
 
 
