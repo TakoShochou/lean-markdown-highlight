@@ -1,0 +1,35 @@
+body {
+  color: rgb(209, 209, 209);
+  font-size: 16pt;
+}
+
+/* テーブル全体 */
+table {
+  width: 100% !important;
+  table-layout: fixed !important;
+}
+
+/* 1列目：ペア */
+th:nth-child(1),
+td:nth-child(1) {
+  width: 50%;
+}
+
+/* 2列目：同値類の分類 */
+th:nth-child(2),
+td:nth-child(2) {
+  width: 25%;
+}
+
+/* 3列目：意味 */
+th:nth-child(3),
+td:nth-child(3) {
+  width: 25%;
+}
+
+/* 長い文字列の折り返し */
+th,
+td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
