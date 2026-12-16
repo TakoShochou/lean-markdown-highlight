@@ -276,7 +276,7 @@ function analyzeBlock(document, lines, result) {
 
 
 /**
- * @param {String} text
+ * @param {string} text
  * @returns {Array<MyRange>}
  */
 function findInlineRanges(text) {
@@ -355,7 +355,7 @@ function findInlineRanges(text) {
  * @param {string} text
  * @param {number} base
  * @param {Result} result
- * @param {boolean} inList
+ * @param {boolean} [inList=false]
  * @returns {void} // TODO
  */
 function addInline(document, text, base, result, inList = false) {
