@@ -2,6 +2,9 @@
 /// <reference path="./vscode-v1.151.0.d.ts" />
 /// <reference lib="esnext.iterator" />
 
+const vscode = require('vscode');
+
+
 
 /**
  * @typedef {Readonly<{
@@ -36,8 +39,6 @@
  */
 
 
-const vscode = require('vscode');
-
 
 /**
  * @type {DecorationTypes}
@@ -49,6 +50,16 @@ const decorationTypes = {
   heading: vscode.window.createTextEditorDecorationType({
     fontWeight: 'bold',
     color: '#569CD6',
+  }),
+    bold: vscode.window.createTextEditorDecorationType({
+    fontWeight: 'bold',
+  }),
+  italic: vscode.window.createTextEditorDecorationType({
+    fontStyle: 'italic',
+  }),
+  code: vscode.window.createTextEditorDecorationType({
+    fontStyle: 'monospace',
+    color: '#CE9178',
   }),
   list: vscode.window.createTextEditorDecorationType({
     color: '#977a1b',
@@ -63,99 +74,10 @@ const decorationTypes = {
   }),
   listCode: vscode.window.createTextEditorDecorationType({
     // color: '#CE9178',
-  }),
-  bold: vscode.window.createTextEditorDecorationType({
-    fontWeight: 'bold',
-  }),
-  italic: vscode.window.createTextEditorDecorationType({
-    fontStyle: 'italic',
-  }),
-  code: vscode.window.createTextEditorDecorationType({
-    color: '#CE9178',
+    fontStyle: 'monospace',
   }),
 };
 
-
-/** Lean の行コメントから Markdown 領域を抽出する。
- * @param {vscode.TextDocument} document
- * @returns {Array<Array<{text: string, offset: number}>>}
- */
-function extractMarkdownBlocks(document) {
-  const source = document.getText();
-  const blocks = [];
-
-  // ブロック形式: /-md ... -/
-  const blockRegex = /\/-md\b([\s\S]*?)-\//g;
-  let match;
-
-  while ((match = blockRegex.exec(source)) !== null) {
-    const bodyStart = match.index + match[0].indexOf(match[1]);
-    const body = match[1];
-    const lines = body.split('\n');
-    let offset = bodyStart;
-
-    const blockLines = [];
-    for (const text of lines) {
-      blockLines.push({ text, offset });
-      offset += text.length + 1;
-    }
-
-    blocks.push(blockLines);
-  }
-
-  // 行形式: --md ... --/md
-  let active = false;
-  let lineLines = [];
-
-  for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-    const line = document.lineAt(lineNumber);
-    const marker = line.text.match(/^\s*--\s*(\/?md)\s*$/);
-
-    if (marker) {
-      if (marker[1] === 'md') {
-        active = true;
-        lineLines = [];
-      } else if (active) {
-        blocks.push(lineLines);
-        active = false;
-        lineLines = [];
-      }
-      continue;
-    }
-
-    if (!active) continue;
-
-    const comment = line.text.match(/^(\s*)--(?: ?)(.*)$/);
-
-    if (comment) {
-      const prefixLength =
-        comment[1].length + 2 +
-        (line.text[comment[1].length + 2] === ' ' ? 1 : 0);
-
-      lineLines.push({
-        text: comment[2],
-        offset: document.offsetAt(
-          new vscode.Position(lineNumber, prefixLength)
-        ),
-      });
-    } else if (line.text.trim() === '') {
-      lineLines.push({
-        text: '',
-        offset: document.offsetAt(
-          new vscode.Position(lineNumber, line.text.length)
-        ),
-      });
-    } else {
-      blocks.push(lineLines);
-      active = false;
-      lineLines = [];
-    }
-  }
-
-  if (active) blocks.push(lineLines);
-
-  return blocks;
-}
 
 
 /**
@@ -176,12 +98,119 @@ function addRange(document, result, kind, start, end) {
 }
 
 
+
+/**
+ * @param {string} text
+ * @returns {Array<MyRange>}
+ */
+function findInlineRanges(text) {
+  /**@type {Array<MyRange>} */
+  const ranges = [];
+  const codeRegex = /`([^`]+)`/g;
+
+/**@type {Array<{kind: keyof Result, regex: RegExp}>} */
+  const emphasisPatterns = [
+    {
+      kind: 'bold',
+      regex: /\*\*(.+?)\*\*|__(.+?)__/g,
+    },
+    {
+      kind: 'italic',
+      regex: /(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)|(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g,
+    },
+  ];
+
+  // 先にコード範囲を確定する。
+  const codeRanges = [];
+
+  for (const match of text.matchAll(codeRegex)) {
+    /**@type {MyRange} */
+    const range = {
+      kind: 'code',
+      start: match.index,
+      end: match.index + match[0].length,
+    };
+
+    codeRanges.push(range);
+    ranges.push(range);
+  }
+
+  // コード範囲の外側だけを強調記法の解析対象にする。
+  let segmentStart = 0;
+
+  for (const code of codeRanges) {
+    if (segmentStart < code.start) {
+      const segment = text.slice(segmentStart, code.start);
+
+      for (const { kind, regex } of emphasisPatterns) {
+        for (const match of segment.matchAll(regex)) {
+          ranges.push({
+            kind,
+            start: segmentStart + match.index,
+            end: segmentStart + match.index + match[0].length,
+          });
+        }
+      }
+    }
+
+    segmentStart = code.end;
+  }
+
+  if (segmentStart < text.length) {
+    const segment = text.slice(segmentStart);
+
+    for (const { kind, regex } of emphasisPatterns) {
+      for (const match of segment.matchAll(regex)) {
+        ranges.push({
+          kind,
+          start: segmentStart + match.index,
+          end: segmentStart + match.index + match[0].length,
+        });
+      }
+    }
+  }
+
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+
+
+/**
+ * @param {vscode.TextDocument} document
+ * @param {string} text
+ * @param {number} base
+ * @param {Result} result
+ * @param {boolean} [inList=false]
+ * @returns {void} // TODO
+ */
+function addInline(document, text, base, result, inList = false) {
+  const ranges = findInlineRanges(text);
+
+  for (const range of ranges) {
+    const kind =
+      /**@type {keyof Result} */
+      (inList
+      ? `list${range.kind[0].toUpperCase()}${range.kind.slice(1)}`
+      : range.kind);
+
+    addRange(
+      document,
+      result,
+      kind,
+      base + range.start,
+      base + range.end
+    );
+  }
+}
+
+
+
 /**
  * @param {vscode.TextDocument} document
  * @param {Array<{text: string, offset: number }>} lines
- * @param {Result} result
+ * @returns {Result}
  */
-function analyzeBlock(document, lines, result) {
+function analyzeBlock(document, lines) {
   const nonEmpty = lines
     .filter(line => line.text.trim().length > 0)
     .map(line => (line.text.match(/^[ \t]*/) || [''])[0].length);
@@ -189,6 +218,19 @@ function analyzeBlock(document, lines, result) {
   const commonIndent = nonEmpty.length
     ? Math.min(...nonEmpty)
     : 0;
+
+  /**@type {Result} */
+  let result = {
+    text: [],
+    heading: [],
+    bold: [],
+    italic: [],
+    code: [],
+    list: [],
+    listBold: [],
+    listItalic: [],
+    listCode: []
+  };
 
   for (const line of lines) {
     const text = line.text;
@@ -271,112 +313,93 @@ function analyzeBlock(document, lines, result) {
     }
 
     addInline(document, content, base, result);
-  }
+  } // for (const line of lines)
+  return result;
 }
 
 
-/**
- * @param {string} text
- * @returns {Array<MyRange>}
- */
-function findInlineRanges(text) {
-  /**@type {Array<MyRange>} */
-  const ranges = [];
-  const codeRegex = /`([^`]+)`/g;
 
-/**@type {Array<{kind: keyof Result, regex: RegExp}>} */
-  const emphasisPatterns = [
-    {
-      kind: 'bold',
-      regex: /\*\*(.+?)\*\*|__(.+?)__/g,
-    },
-    {
-      kind: 'italic',
-      regex: /(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)|(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g,
-    },
-  ];
-
-  // 先にコード範囲を確定する。
-  const codeRanges = [];
-
-  for (const match of text.matchAll(codeRegex)) {
-    /**@type {MyRange} */
-    const range = {
-      kind: 'code',
-      start: match.index,
-      end: match.index + match[0].length,
-    };
-
-    codeRanges.push(range);
-    ranges.push(range);
-  }
-
-  // コード範囲の外側だけを強調記法の解析対象にする。
-  let segmentStart = 0;
-
-  for (const code of codeRanges) {
-    if (segmentStart < code.start) {
-      const segment = text.slice(segmentStart, code.start);
-
-      for (const { kind, regex } of emphasisPatterns) {
-        for (const match of segment.matchAll(regex)) {
-          ranges.push({
-            kind,
-            start: segmentStart + match.index,
-            end: segmentStart + match.index + match[0].length,
-          });
-        }
-      }
-    }
-
-    segmentStart = code.end;
-  }
-
-  if (segmentStart < text.length) {
-    const segment = text.slice(segmentStart);
-
-    for (const { kind, regex } of emphasisPatterns) {
-      for (const match of segment.matchAll(regex)) {
-        ranges.push({
-          kind,
-          start: segmentStart + match.index,
-          end: segmentStart + match.index + match[0].length,
-        });
-      }
-    }
-  }
-
-  return ranges.sort((a, b) => a.start - b.start);
-}
-
-
-/**
+/** Lean のコメントから Markdown 領域を抽出する。
  * @param {vscode.TextDocument} document
- * @param {string} text
- * @param {number} base
- * @param {Result} result
- * @param {boolean} [inList=false]
- * @returns {void} // TODO
+ * @returns {Array<Array<{text: string, offset: number}>>}
  */
-function addInline(document, text, base, result, inList = false) {
-  const ranges = findInlineRanges(text);
+function extractMarkdownBlocks(document) {
+  const source = document.getText();
+  const blocks = [];
 
-  for (const range of ranges) {
-    const kind =
-      /**@type {keyof Result} */
-      (inList
-      ? `list${range.kind[0].toUpperCase()}${range.kind.slice(1)}`
-      : range.kind);
+  // ブロック形式: /-md ... -/
+  const blockRegex = /\/-md\b([\s\S]*?)-\//g;
+  let match;
 
-    addRange(
-      document,
-      result,
-      kind,
-      base + range.start,
-      base + range.end
-    );
+  while ((match = blockRegex.exec(source)) !== null) {
+    const bodyStart = match.index + match[0].indexOf(match[1]);
+    const body = match[1];
+    const lines = body.split('\n');
+    let offset = bodyStart;
+
+    const blockLines = [];
+    for (const text of lines) {
+      blockLines.push({ text, offset });
+      offset += text.length + 1;
+    }
+
+    blocks.push(blockLines);
   }
+
+  // 行形式: --md ... --/md
+  let active = false;
+  let lineLines = [];
+
+  for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
+    const line = document.lineAt(lineNumber);
+    const marker = line.text.match(/^\s*--\s*(\/?md)\s*$/);
+
+    if (marker) {
+      if (marker[1] === 'md') {
+        active = true;
+        lineLines = [];
+      } else if (active) {
+        blocks.push(lineLines);
+        active = false;
+        lineLines = [];
+      }
+      continue;
+    }
+
+    if (!active) continue;
+
+    const comment = line.text.match(/^(\s*)--(?: ?)(.*)$/);
+
+    if (comment) {
+      const prefixLength =
+        comment[1].length + 2 +
+        (line.text[comment[1].length + 2] === ' ' ? 1 : 0);
+
+      lineLines.push({
+        text: comment[2],
+        offset: document.offsetAt(
+          new vscode.Position(lineNumber, prefixLength)
+        ),
+      });
+    } else if (line.text.trim() === '') {
+      lineLines.push({
+        text: '',
+        offset: document.offsetAt(
+          new vscode.Position(lineNumber, line.text.length)
+        ),
+      });
+    } else {
+      blocks.push(lineLines);
+      active = false;
+      lineLines = [];
+    }
+  }
+
+  if (active) blocks.push(lineLines);
+
+  return blocks;
 }
+
 
 
 /**
@@ -386,33 +409,36 @@ function update(editor) {
   if (!editor) return;
   if (!['lean', 'lean4'].includes(editor.document.languageId)) return;
 
-  /** @type {Result} */
-  const result = {
-    text: [],
-    heading: [],
-    list: [],
-    bold: [],
-    italic: [],
-    code: [],
-    listBold: [],
-    listItalic: [],
-    listCode: [],
-  };
+  const result = extractMarkdownBlocks(editor.document)
+    .map(block => analyzeBlock(editor.document, block))
+    .reduce((acc, cur) => ({
+      text: acc.text.concat(cur.text),
+      heading: acc.heading.concat(cur.heading),
+      bold: acc.bold.concat(cur.bold),
+      italic: acc.italic.concat(cur.italic),
+      code: acc.code.concat(cur.code),
+      list: acc.list.concat(cur.list),
+      listBold: acc.listBold.concat(cur.listBold),
+      listItalic: acc.listItalic.concat(cur.listItalic),
+      listCode: acc.listCode.concat(cur.listCode),
+    }), {
+      text: [],
+      heading: [],
+      bold: [],
+      italic: [],
+      code: [],
+      list: [],
+      listBold: [],
+      listItalic: [],
+      listCode: [],
+    });
 
-  const blocks = extractMarkdownBlocks(editor.document);
-
-  for (const block of blocks) {
-    analyzeBlock(editor.document, block, result);
-  }
-
-  const buff =
     /**@type {Array<[keyof DecorationTypes, vscode.TextEditorDecorationType]>}*/
-    (Object.entries(decorationTypes));
+    (Object.entries(decorationTypes))
+      .forEach(([kind, decoration]) =>
+          editor.setDecorations(decoration, result[kind]));
+} // function update
 
-  for (const [kind, decoration] of buff) {
-    editor.setDecorations(decoration, result[kind]);
-  }
-}
 
 
 /**
@@ -424,10 +450,9 @@ function activate(context) {
     vscode.window.onDidChangeActiveTextEditor(update),
     vscode.workspace.onDidChangeTextDocument(event => {
       const editor = vscode.window.activeTextEditor;
-
-      if (editor && editor.document === event.document) {
-        update(editor);
-      }
+      if (!editor) return;
+      if (editor.document !== event.document) return;
+      update(editor);
     })
   );
 
@@ -435,7 +460,9 @@ function activate(context) {
 }
 
 
+
 function deactivate() { }
+
 
 
 module.exports = {
