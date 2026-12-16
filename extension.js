@@ -386,6 +386,7 @@ function update(editor) {
   if (!editor) return;
   if (!['lean', 'lean4'].includes(editor.document.languageId)) return;
 
+  /** @type {Result} */
   const result = {
     text: [],
     heading: [],
