@@ -336,7 +336,7 @@ function extractMarkdownBlocks(document) {
     .map(match => {
       // match[0] : /-mdからはじまって-/で終わるまでの文字列
       // match[1] : /-mdと-/の間にある文字列（改行含む）
-      const bodyStart = match.index + match[0].indexOf(match[1]);
+      const bodyStart = match.index + '/-md'.length;
 
       /** @type {ReturnItem} */
       return match[1].split('\n').reduce(
