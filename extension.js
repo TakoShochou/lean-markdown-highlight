@@ -1,5 +1,47 @@
+//@ts-check
+/// <reference path="./vscode-v1.151.0.d.ts" />
+/// <reference lib="esnext.iterator" />
+
+
+/**
+ * @typedef {Readonly<{
+ *   text       : vscode.TextEditorDecorationType,
+ *   heading    : vscode.TextEditorDecorationType,
+ *   bold       : vscode.TextEditorDecorationType,
+ *   italic     : vscode.TextEditorDecorationType,
+ *   code       : vscode.TextEditorDecorationType,
+ *   list       : vscode.TextEditorDecorationType,
+ *   listBold   : vscode.TextEditorDecorationType,
+ *   listItalic : vscode.TextEditorDecorationType,
+ *   listCode   : vscode.TextEditorDecorationType,
+ * }>} DecorationTypes
+ *
+ * @typedef {{
+ *   text       : Array<vscode.Range>,
+ *   heading    : Array<vscode.Range>,
+ *   bold       : Array<vscode.Range>,
+ *   italic     : Array<vscode.Range>,
+ *   code       : Array<vscode.Range>,
+ *   list       : Array<vscode.Range>,
+ *   listBold   : Array<vscode.Range>,
+ *   listItalic : Array<vscode.Range>,
+ *   listCode   : Array<vscode.Range>,
+ * }} Result
+ *
+ * @typedef {{
+ *   kind  : keyof Result,
+ *   start : number,
+ *   end   : number,
+*  }} MyRange
+ */
+
+
 const vscode = require('vscode');
 
+
+/**
+ * @type {DecorationTypes}
+ */
 const decorationTypes = {
   text: vscode.window.createTextEditorDecorationType({
     color: '#777',
@@ -21,7 +63,6 @@ const decorationTypes = {
   }),
   listCode: vscode.window.createTextEditorDecorationType({
     // color: '#CE9178',
-    fontFamily: 'monospace',
   }),
   bold: vscode.window.createTextEditorDecorationType({
     fontWeight: 'bold',
@@ -30,12 +71,15 @@ const decorationTypes = {
     fontStyle: 'italic',
   }),
   code: vscode.window.createTextEditorDecorationType({
-    fontFamily: 'monospace',
     color: '#CE9178',
   }),
 };
 
-// Lean の行コメントから Markdown 領域を抽出する。
+
+/** Lean の行コメントから Markdown 領域を抽出する。
+ * @param {vscode.TextDocument} document
+ * @returns {Array<Array<{text: string, offset: number}>>}
+ */
 function extractMarkdownBlocks(document) {
   const source = document.getText();
   const blocks = [];
@@ -114,6 +158,14 @@ function extractMarkdownBlocks(document) {
 }
 
 
+/**
+ * @param {vscode.TextDocument} document
+ * @param {Result} result
+ * @param {keyof Result} kind
+ * @param {number} start
+ * @param {number} end
+ * @returns {void}
+ */
 function addRange(document, result, kind, start, end) {
   result[kind].push(
     new vscode.Range(
@@ -124,6 +176,11 @@ function addRange(document, result, kind, start, end) {
 }
 
 
+/**
+ * @param {vscode.TextDocument} document
+ * @param {Array<{text: string, offset: number }>} lines
+ * @param {Result} result
+ */
 function analyzeBlock(document, lines, result) {
   const nonEmpty = lines
     .filter(line => line.text.trim().length > 0)
@@ -218,9 +275,16 @@ function analyzeBlock(document, lines, result) {
 }
 
 
+/**
+ * @param {String} text
+ * @returns {Array<MyRange>}
+ */
 function findInlineRanges(text) {
+  /**@type {Array<MyRange>} */
   const ranges = [];
   const codeRegex = /`([^`]+)`/g;
+
+/**@type {Array<{kind: keyof Result, regex: RegExp}>} */
   const emphasisPatterns = [
     {
       kind: 'bold',
@@ -236,6 +300,7 @@ function findInlineRanges(text) {
   const codeRanges = [];
 
   for (const match of text.matchAll(codeRegex)) {
+    /**@type {MyRange} */
     const range = {
       kind: 'code',
       start: match.index,
@@ -285,13 +350,23 @@ function findInlineRanges(text) {
 }
 
 
+/**
+ * @param {vscode.TextDocument} document
+ * @param {string} text
+ * @param {number} base
+ * @param {Result} result
+ * @param {boolean} inList
+ * @returns {void} // TODO
+ */
 function addInline(document, text, base, result, inList = false) {
   const ranges = findInlineRanges(text);
 
   for (const range of ranges) {
-    const kind = inList
+    const kind =
+      /**@type {keyof Result} */
+      (inList
       ? `list${range.kind[0].toUpperCase()}${range.kind.slice(1)}`
-      : range.kind;
+      : range.kind);
 
     addRange(
       document,
@@ -303,11 +378,13 @@ function addInline(document, text, base, result, inList = false) {
   }
 }
 
+
+/**
+ * @param {vscode.TextEditor | undefined} editor
+ */
 function update(editor) {
-  if (!editor ||
-    !['lean', 'lean4'].includes(editor.document.languageId)) {
-    return;
-  }
+  if (!editor) return;
+  if (!['lean', 'lean4'].includes(editor.document.languageId)) return;
 
   const result = {
     text: [],
@@ -327,11 +404,19 @@ function update(editor) {
     analyzeBlock(editor.document, block, result);
   }
 
-  for (const [kind, decoration] of Object.entries(decorationTypes)) {
+  const buff =
+    /**@type {Array<[keyof DecorationTypes, vscode.TextEditorDecorationType]>}*/
+    (Object.entries(decorationTypes));
+
+  for (const [kind, decoration] of buff) {
     editor.setDecorations(decoration, result[kind]);
   }
 }
 
+
+/**
+ * @param {vscode.ExtensionContext} context
+ */
 function activate(context) {
   context.subscriptions.push(
     ...Object.values(decorationTypes),
@@ -348,7 +433,9 @@ function activate(context) {
   update(vscode.window.activeTextEditor);
 }
 
+
 function deactivate() { }
+
 
 module.exports = {
   activate,
