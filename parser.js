@@ -150,8 +150,8 @@ const not$ = a => s => {
  *
  * this always returns success as true.
  * this, however, may throw in case of loop and max attempt.
- * if max = 2, and input is 'ababab' with offset 0, many(lit('ab')) succeeds.
- * but under the same conditions, except for max = 1, many(lit('ab')) fails.
+ * if max = 3, and input is 'ababab' with offset 0, many(lit('ab')) succeeds.
+ * but under the same conditions, except for max = 2, many(lit('ab')) throws.
  * this behavior is required to distinguish max attempt violation from normal
  * termination: normal termination occurs when attempt max + 1 fails, after
  * exactly max successful matches.
