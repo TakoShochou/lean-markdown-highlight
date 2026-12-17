@@ -22,6 +22,7 @@
     "onLanguage:lean4"
   ],
   "main": "./extension.js",
+  "type": "module",
   "extensionDependencies": [
     "leanprover.lean4"
   ],
