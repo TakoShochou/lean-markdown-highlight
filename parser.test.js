@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lit, seq, or, and$, not$, many, mkState} from './parser.js';
+import {lit, regex, seq2, seq, or, and$, not$, many, mkState, parse} from './parser.js';
 
 
 
@@ -72,10 +72,67 @@ test('lit sad: different offset', () => {
 
 
 
-// seq
+// regex
+// regex
 
-test('seq happy', () => {
-  const r = seq(lit('ab'))(lit('cd'))(mkState('abcdef', 0));
+test('regex happy', () => {
+  const r1 = regex('^# head')(mkState('# heading'));
+  assert.deepEqual(r1, {
+    success: true,
+    offset: 6,
+    value: '# head',
+  });
+
+  const r2 = regex('# .*$')(mkState('# heading'));
+  assert.deepEqual(r2, {
+    success: true,
+    offset: 9,
+    value: '# heading',
+  });
+});
+
+test('regex happy: different offset', () => {
+  const r = regex('^def')(mkState('abcdef', 3));
+  assert.deepEqual(r, {
+    success: true,
+    offset: 6,
+    value: 'def',
+  });
+});
+
+test('regex sad', () => {
+  const r = regex('[a-z]')(mkState('# heading'));
+  assert.deepEqual(r, {
+    success: false,
+    offset: 0,
+    value: '',
+  });
+});
+
+test('regex sad: different offset', () => {
+  const r = regex('^xyz')(mkState('abcdef', 3));
+  assert.deepEqual(r, {
+    success: false,
+    offset: 3,
+    value: '',
+  });
+});
+
+test('regex sad: end of input', () => {
+  const r = regex('^a')(mkState('abc', 3));
+  assert.deepEqual(r, {
+    success: false,
+    offset: 3,
+    value: '',
+  });
+});
+
+
+
+// seq2
+
+test('seq2 happy', () => {
+  const r = seq2(lit('ab'))(lit('cd'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 4,
@@ -83,8 +140,8 @@ test('seq happy', () => {
   });
 });
 
-test('seq sad: arg1', () => {
-  const r = seq(lit('xy'))(lit('cd'))(mkState('abcdef', 0));
+test('seq2 sad: arg1', () => {
+  const r = seq2(lit('xy'))(lit('cd'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -92,8 +149,8 @@ test('seq sad: arg1', () => {
   });
 });
 
-test('seq sad: arg2', () => {
-  const r = seq(lit('ab'))(lit('xy'))(mkState('abcdef', 0));
+test('seq2 sad: arg2', () => {
+  const r = seq2(lit('ab'))(lit('xy'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -101,12 +158,29 @@ test('seq sad: arg2', () => {
   });
 });
 
-test('seq sad: different offset', () => {
-  const r1 = seq(lit('ab'))(lit('xy'))(mkState('abcdef', 2));
+test('seq2 sad: different offset', () => {
+  const r1 = seq2(lit('ab'))(lit('xy'))(mkState('abcdef', 2));
   assert.deepEqual(r1, {
     success: false,
     offset: 2,
     value: '',
+  });
+});
+
+
+
+// seq
+
+test('test seq', () => {
+  const p1 = lit('##');
+  const p2 = lit(' ');
+  const p3 = many(regex('[a-zA-Z ]'), 15);
+  const parser = seq(p1, p2, p3);
+  const r = parse(parser, '## quick brown fox');
+  assert.deepEqual(r, {
+    success: true,
+    offset: 18,
+    value: "## quick brown fox",
   });
 });
 

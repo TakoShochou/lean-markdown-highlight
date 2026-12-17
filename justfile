@@ -2,6 +2,10 @@ name := "lean-markdown-highlight"
 version := "0.0.1"
 target := name + "-" + version + ".vsix"
 
+[group('example')]
+example:
+  node ./parser.example.js
+
 [group('dev')]
 build:
   npx @vscode/vsce package

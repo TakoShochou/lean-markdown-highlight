@@ -23,7 +23,7 @@
  * terminal
  *
  * @param {string} a
- * @returns {(s: State) => Result}
+ * @returns {Parser}
  */
 const lit = a => s => {
   if (s.input.startsWith(a, s.offset))
@@ -32,11 +32,28 @@ const lit = a => s => {
 };
 
 /**
+ * regular expression for terminal
+ *
+ * matches a regular expression pattern at the offset.
+ * the pattern should be string, and not include flags.
+ * '^' is automatically paired with the pattern.
+ * @param {string} pattern
+ * @returns {Parser}
+ */
+const regex = pattern => s => {
+  const r = new RegExp('^'.concat(pattern));
+  const m = r.exec(s.input.slice(s.offset));
+  if (m === null)
+      return mkResult(false, s.offset, '');
+  return mkResult(true, s.offset + m[0].length, m[0]);
+};
+
+/**
  * sequence
  *
  * @type {(a: Parser) => (b: Parser) => Parser}
  */
-const seq = a => b => s => {
+const seq2 = a => b => s => {
   const ra = a(s);
   if (ra.success === false)
       return mkResult(false, s.offset, '');
@@ -46,6 +63,13 @@ const seq = a => b => s => {
     return mkResult(false, s.offset, '');
   return mkResult(true, rb.offset, ra.value + rb.value);
 };
+
+/**
+ * variadic sequence
+ * @param  {...Parser} ps
+ * @returns {Parser}
+ */
+const seq = (...ps) => ps.reduce((acc, p) => seq2(acc)(p));
 
 /**
  * early win choice
@@ -176,12 +200,14 @@ function parse(parser, input) {
   try {
     return parser(mkState(input, 0));
   } catch (e) {
-    return mkError('sth wrong');
+    return mkError(`[PARSE ERROR] ${e}`);
   }
 }
 
 export {
   lit,
+  regex,
+  seq2,
   seq,
   or,
   and$,
