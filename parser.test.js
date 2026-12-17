@@ -7,26 +7,47 @@ import {lit, seq, or, and$, not$, many, mkState} from './parser.js';
 // lit
 
 test('lit happy', () => {
-  const r = lit('abc')(mkState('abcdef', 0));
-  assert.deepEqual(r, {
+  const r1 = lit('abc')(mkState('abcdef', 0));
+  assert.deepEqual(r1, {
     success: true,
     offset: 'abc'.length,
     value: 'abc',
   });
+
+  const r2 = lit('')(mkState('abc', 0));
+  assert.deepEqual(r2, {
+    success: true,
+    offset: 0,
+    value: '',
+  });
 });
 
 test('lit happy: different offset', () => {
-  const r = lit('def')(mkState('abcdef', 3));
-  assert.deepEqual(r, {
+  const r1 = lit('def')(mkState('abcdef', 3));
+  assert.deepEqual(r1, {
     success: true,
     offset: 3 + 'def'.length,
     value: 'def',
   });
+
+  const r2 = lit('')(mkState('abc', 3));
+  assert.deepEqual(r2, {
+    success: true,
+    offset: 3,
+    value: '',
+  });
 });
 
 test('lit sad', () => {
-  const r = lit('xyz')(mkState('abcdef', 0));
-  assert.deepEqual(r, {
+  const r1 = lit('xyz')(mkState('abcdef', 0));
+  assert.deepEqual(r1, {
+    success: false,
+    offset: 0,
+    value: '',
+  });
+
+  const r2 = lit('a')(mkState(''));
+  assert.deepEqual(r2, {
     success: false,
     offset: 0,
     value: '',
@@ -34,10 +55,17 @@ test('lit sad', () => {
 });
 
 test('lit sad: different offset', () => {
-  const r = lit('xyz')(mkState('abcdef', 3));
-  assert.deepEqual(r, {
+  const r1 = lit('xyz')(mkState('abcdef', 3));
+  assert.deepEqual(r1, {
     success: false,
     offset: 3,
+    value: '',
+  });
+
+  const r2 = lit('a')(mkState('abc', 4));
+  assert.deepEqual(r2, {
+    success: false,
+    offset: 4,
     value: '',
   });
 });
@@ -73,17 +101,35 @@ test('seq sad: arg2', () => {
   });
 });
 
+test('seq sad: different offset', () => {
+  const r1 = seq(lit('ab'))(lit('xy'))(mkState('abcdef', 2));
+  assert.deepEqual(r1, {
+    success: false,
+    offset: 2,
+    value: '',
+  });
+});
+
 
 
 // or
 
 test('or happy: arg1', () => {
-  const r = or(lit('ab'))(lit('cde'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
+  const r1 = or(lit('ab'))(lit('cde'))(mkState('abcdef', 0));
+  assert.deepEqual(r1, {
     success: true,
     offset: 2,
     value: 'ab',
   })
+});
+
+test('or happy: first wins', () => {
+  const r1 = or(lit('a'))(lit('ab'))(mkState('abc', 0));
+  assert.deepEqual(r1, {
+    success: true,
+    offset: 1,
+    value: 'a',
+  });
 });
 
 test('or happy: arg1 different offset', () => {
@@ -136,8 +182,15 @@ test('or sad: different offset', () => {
 // and$
 
 test('and$ happy', () => {
-  const r = and$(lit('ab'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
+  const r1 = and$(lit('ab'))(mkState('abcdef', 0));
+  assert.deepEqual(r1, {
+    success: true,
+    offset: 0,
+    value: '',
+  });
+
+  const r2 = and$(lit(''))(mkState('abc', 0));
+  assert.deepEqual(r2, {
     success: true,
     offset: 0,
     value: '',
@@ -193,8 +246,15 @@ test('not happy: different offset', () => {
 });
 
 test('not sad', () => {
-  const r = not$(lit('abc'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
+  const r1 = not$(lit('abc'))(mkState('abcdef', 0));
+  assert.deepEqual(r1, {
+    success: false,
+    offset: 0,
+    value: '',
+  });
+
+  const r2 = not$(lit(''))(mkState('abc', 0));
+  assert.deepEqual(r2, {
     success: false,
     offset: 0,
     value: '',
@@ -215,8 +275,8 @@ test('not sad: different offset', () => {
 // many
 
 test('many happy', () => {
-  const r = many(lit('ab'))(mkState('abababx', 0));
-  assert.deepEqual(r, {
+  const r1 = many(lit('ab'))(mkState('abababx', 0));
+  assert.deepEqual(r1, {
     success: true,
     offset: 6,
     value: 'ababab',
@@ -268,8 +328,8 @@ test('many sad: should throw to prevent from loop by non consuming success.', ()
 });
 
 test('many sad: should throw in case of max attempt over run.', () => {
-  const r = many(lit('ab'), 3)(mkState('abababx', 0));
-  assert.deepEqual(r, {
+  const r1 = many(lit('ab'), 3)(mkState('abababx', 0));
+  assert.deepEqual(r1, {
     success: true,
     offset: 6,
     value: 'ababab',
@@ -279,4 +339,23 @@ test('many sad: should throw in case of max attempt over run.', () => {
     () => many(lit('ab'), 2)(mkState('abababx', 0)),
     Error,
   );
+
+  const r2 = many(lit('x'), 0)(mkState('abc', 0));
+  assert.deepEqual(r2, {
+    success: true,
+    offset: 0,
+    value: '',
+  });
+
+  assert.throws(
+    () => many(lit('a'), 0)(mkState('aaa', 0)),
+    Error,
+  );
+
+  const r3 = many(lit('ab'), 1)(mkState('abc', 0));
+  assert.deepEqual(r3, {
+    success: true,
+    offset: 2,
+    value: 'ab',
+  });
 });

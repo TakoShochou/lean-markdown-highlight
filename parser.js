@@ -87,7 +87,6 @@ const not$ = a => s => {
  * if max = 2 and input is 'ababab' with offset 0, many(lit('ab')) succeeds.
  * but under the same condition except for max = 1, many(lit('ab')) fails.
  * this behavior is required to distinguish TODO from TODO.
- * default: max = 10
  * @param {Parser} a
  * @param {number} [max=10]
  * @returns {Parser}
@@ -100,11 +99,15 @@ const many = (a, max = 10) => {
   /** @type {(s: State, n: number, v: string) => Result} */
   const go = (s, n, v) => {
     const ra = a(s);
-    if(!ra.success)            return mkResult(true, s.offset, v);
-    if(ra.offset === s.offset) throw new Error('many: loop detected');
-    if(n >= max)               throw new Error('many: max attempt reached');
+    if(!ra.success)
+      return mkResult(true, s.offset, v);
+    if(ra.offset === s.offset)
+      throw new Error(`many: loop detected. value=${ra.value} input=${s.input}`);
+    if(n >= max) {
+      throw new Error(`many: max attempt reached. value=${ra.value} input=${s.input}`);
+    }
 
-    return go(mkState(s.input, ra.offset), n + 1, v + ra.value);
+    return go(mkState(s.input, ra.offset), n + 1, v.concat(ra.value));
   };
 
   return s => go(s, 0, '');
@@ -113,10 +116,11 @@ const many = (a, max = 10) => {
 /**
  * many (at least 1 matching succeeds)
  * this always returns success as true.
- * default: max = 10
- * @type {(max?: number) => (a: Parser) => Parser}
+ * @param {Parser} a
+ * @param {number} [max=10]
+ * @returns {Parser}
  */
-const many1 = (max = 10) => a => s => {
+const many1 = (a, max = 10) => s => {
   return mkResult(false, s.offset, '');
 }
 
@@ -127,10 +131,10 @@ function option(a) {
 /**
  *
  * @param {string} input
- * @param {number} offset
+ * @param {number} [offset=0]
  * @returns {State}
  */
-function mkState(input, offset) {
+function mkState(input, offset = 0) {
   return {
     input,
     offset,
