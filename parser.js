@@ -15,12 +15,21 @@ const elog = console.error.bind({}, '[parser error]');
  */
 
 /**
+ * @typedef {   'lit'   | 'regex'
+ *   | 'seq2' | 'seq'
+ *   | 'or'   | 'and$'  | 'not$'
+ *   | 'many' | 'many1' | 'option'
+ * } ParserName
+ */
+/**
  * @template A
  * @typedef {{
+ *   source : ParserName,
  *   success: true,
  *   offset : number,
  *   value  : A,
  * } | {
+  *  source: ParserName,
  *   success: false,
  *   offset: number,
  *   error: ParseError,
@@ -29,7 +38,7 @@ const elog = console.error.bind({}, '[parser error]');
 
 /**
  * @typedef {{
- *   source: string,
+ *   errorSource: ParserName,
  *   errorOffset?: number;
  *   expect?: Array<string>,
  *   actual?: string,
@@ -53,8 +62,8 @@ const elog = console.error.bind({}, '[parser error]');
  */
 const lit = a => s => {
   if (s.input.startsWith(a, s.offset))
-    return mkResultOk(s.offset + a.length, a);
-  return mkResultNg('lit', s.offset);
+    return mkResultOk('lit', s.offset + a.length, a);
+  return mkResultNg('lit', s.offset, 'lit');
 };
 
 /**
@@ -71,8 +80,8 @@ const regex = pattern => s => {
   const r = new RegExp('^'.concat(pattern));
   const m = r.exec(s.input.slice(s.offset));
   if (m === null)
-      return mkResultNg('regex', s.offset);
-  return mkResultOk(s.offset + m[0].length, m[0]);
+      return mkResultNg('regex', s.offset, 'regex');
+  return mkResultOk('regex', s.offset + m[0].length, m[0]);
 };
 
 /**
@@ -85,16 +94,17 @@ const regex = pattern => s => {
 const seq2 = a => b => s => {
   const ra = a(s);
   if (ra.success === false)
-      return mkResultNg('seq2', s.offset);
+      return mkResultNg('seq2', s.offset, 'seq2');
   const s1 = mkState(s.input, ra.offset);
   const rb = b(s1);
   if (rb.success === false)
-    return mkResultNg('seq2', s.offset);
-  return mkResultOk(rb.offset, [ra.value, rb.value]);
+    return mkResultNg('seq2', s.offset, 'seq2');
+  return mkResultOk('seq2', rb.offset, [ra.value, rb.value]);
 };
 
 /**
  * variadic sequence
+ *
  * @param  {...Parser<*>} ps
  * @returns {Parser<[...*]>}
  */
@@ -110,15 +120,16 @@ const seq = (...ps) => ps.reduce((acc, p) => seq2(acc)(p));
 const or = a => b => s => {
   const ra = a(s);
   if (ra.success)
-    return mkResultOk(ra.offset, ra.value);
+    return mkResultOk('or', ra.offset, ra.value);
   const rb = b(s);
   if (rb.success)
-    return mkResultOk(rb.offset, rb.value);
-  return mkResultNg('or', s.offset);
+    return mkResultOk('or', rb.offset, rb.value);
+  return mkResultNg('or', s.offset, 'or');
 };
 
 /**
  * peek and
+ *
  * this doesn't consume input.
  *
  * @template A
@@ -127,12 +138,13 @@ const or = a => b => s => {
 const and$ = a => s => {
   const ra = a(s);
   return ra.success
-    ? mkResultOk(s.offset, undefined)
-    : mkResultNg('and$', s.offset);
+    ? mkResultOk('and$', s.offset, undefined)
+    : mkResultNg('and$', s.offset, 'and$');
 }
 
 /**
  * peek not
+ *
  * this doesn't consume input.
  *
  * @template A
@@ -141,8 +153,8 @@ const and$ = a => s => {
 const not$ = a => s => {
   const ra = a(s);
   return ra.success
-    ? mkResultNg('not$', s.offset)
-    : mkResultOk(s.offset, undefined);
+    ? mkResultNg('not$', s.offset, 'not$')
+    : mkResultOk('not$', s.offset, undefined);
 }
 
 /**
@@ -171,7 +183,7 @@ const many = (a, max = 10) => {
   const go = (s, n, v) => {
     const ra = a(s);
     if(!ra.success)
-      return mkResultOk(s.offset,v);
+      return mkResultOk('many', s.offset,v);
     if(ra.offset === s.offset)
       throw new Error(`many: loop detected. value=${ra.value} input=${s.input}`);
     if(n >= max) {
@@ -186,13 +198,16 @@ const many = (a, max = 10) => {
 
 /**
  * many (at least 1 matching succeeds)
+ *
  * this always returns success as true.
- * @param {Parser} a
+ *
+ * @template A
+ * @param {Parser<A>} a
  * @param {number} [max=10]
- * @returns {Parser}
+ * @returns {Parser<Array<A>>}
  */
 const many1 = (a, max = 10) => s => {
-  return mkResult(false, s.offset, '');
+  return mkResultNg('many1', s.offset, 'many1');
 }
 
 function option(a) {
@@ -226,12 +241,14 @@ function mkState(input, offset = 0) {
 
 /**
  * @template A
+ * @param {ParserName} source
  * @param {number} offset
  * @param {A} value
  * @returns {Result<A>}
  */
-function mkResultOk(offset, value) {
+function mkResultOk(source, offset, value) {
   return {
+    source,
     success: true,
     offset,
     value,
@@ -240,21 +257,23 @@ function mkResultOk(offset, value) {
 
 /**
  * @template A
- * @param {string} source
+ * @param {ParserName} source
  * @param {number} offset
+ * @param {ParserName} errorSource
  * @param {number=} errorOffset
  * @param {Array<string>=} expect
  * @param {string=} actual
  * @returns {Result<A>}
  */
-function mkResultNg(source, offset , errorOffset, expect, actual) {
+function mkResultNg(source, offset , errorSource, errorOffset, expect, actual) {
   const error = {
-    source,
+    errorSource,
     errorOffset,
     expect,
     actual,
   };
   return {
+    source,
     success: false,
     offset,
     error,
