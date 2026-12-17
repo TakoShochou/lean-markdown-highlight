@@ -39,35 +39,28 @@ test('lit happy: different offset', () => {
 });
 
 test('lit sad', () => {
+  const assertFailure = r => {
+    assert.equal(r.success, false);
+    assert.equal(r.offset, 0);
+    assert.equal(r.error.source, 'lit');
+  };
   const r1 = lit('xyz')(mkState('abcdef', 0));
-  assert.deepEqual(r1, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assertFailure(r1);
 
   const r2 = lit('a')(mkState(''));
-  assert.deepEqual(r2, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assertFailure(r2);
 });
 
 test('lit sad: different offset', () => {
+  const assertFailure = (r, offset = 0) => {
+    assert.equal(r.success, false);
+    assert.equal(r.offset, offset);
+    assert.equal(r.error.source, 'lit');
+  };
   const r1 = lit('xyz')(mkState('abcdef', 3));
-  assert.deepEqual(r1, {
-    success: false,
-    offset: 3,
-    value: '',
-  });
-
+  assertFailure(r1, 3);
   const r2 = lit('a')(mkState('abc', 4));
-  assert.deepEqual(r2, {
-    success: false,
-    offset: 4,
-    value: '',
-  });
+  assertFailure(r2, 4);
 });
 
 
@@ -102,29 +95,23 @@ test('regex happy: different offset', () => {
 
 test('regex sad', () => {
   const r = regex('[a-z]')(mkState('# heading'));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 0);
+  assert.equal(r.error.source, 'regex');
 });
 
 test('regex sad: different offset', () => {
   const r = regex('^xyz')(mkState('abcdef', 3));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 3,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 3);
+  assert.equal(r.error.source, 'regex');
 });
 
 test('regex sad: end of input', () => {
   const r = regex('^a')(mkState('abc', 3));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 3,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 3);
+  assert.equal(r.error.source, 'regex');
 });
 
 
@@ -136,35 +123,29 @@ test('seq2 happy', () => {
   assert.deepEqual(r, {
     success: true,
     offset: 4,
-    value: 'abcd',
+    value: ['ab', 'cd'],
   });
 });
 
 test('seq2 sad: arg1', () => {
   const r = seq2(lit('xy'))(lit('cd'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 0);
+  assert.equal(r.error.source, 'seq2');
 });
 
 test('seq2 sad: arg2', () => {
   const r = seq2(lit('ab'))(lit('xy'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 0);
+  assert.equal(r.error.source, 'seq2');
 });
 
 test('seq2 sad: different offset', () => {
-  const r1 = seq2(lit('ab'))(lit('xy'))(mkState('abcdef', 2));
-  assert.deepEqual(r1, {
-    success: false,
-    offset: 2,
-    value: '',
-  });
+  const r = seq2(lit('ab'))(lit('xy'))(mkState('abcdef', 2));
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 2);
+  assert.equal(r.error.source, 'seq2');
 });
 
 
@@ -177,11 +158,15 @@ test('test seq', () => {
   const p3 = many(regex('[a-zA-Z ]'), 15);
   const parser = seq(p1, p2, p3);
   const r = parse(parser, '## quick brown fox');
-  assert.deepEqual(r, {
-    success: true,
-    offset: 18,
-    value: "## quick brown fox",
-  });
+  assert.equal(r.success, true);
+  assert.equal(r.offset, 18);
+  assert.deepEqual(r.value[0], ['##', ' ']);
+  assert.deepEqual(
+    r.value[1],
+    ['q', 'u', 'i', 'c', 'k', ' ', 'b', 'r', 'o', 'w', 'n', ' ', 'f', 'o', 'x']
+  );
+  assert.equal(r.value[2], undefined);
+  assert.equal(r.value[3], undefined);
 });
 
 
@@ -235,20 +220,16 @@ test('or happy: arg2 different offset', () => {
 
 test('or sad', () => {
   const r = or(lit('xy'))(lit('pqr'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 0,
-    value: '',
-  })
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 0);
+  assert.equal(r.error.source, 'or');
 });
 
 test('or sad: different offset', () => {
   const r = or(lit('xy'))(lit('pqr'))(mkState('abcdef', 3));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 3,
-    value: '',
-  })
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 3);
+  assert.equal(r.error.source, 'or');
 });
 
 
@@ -260,14 +241,14 @@ test('and$ happy', () => {
   assert.deepEqual(r1, {
     success: true,
     offset: 0,
-    value: '',
+    value: undefined,
   });
 
   const r2 = and$(lit(''))(mkState('abc', 0));
   assert.deepEqual(r2, {
     success: true,
     offset: 0,
-    value: '',
+    value: undefined,
   });
 })
 
@@ -276,26 +257,22 @@ test('and$ happy: different offset', () => {
   assert.deepEqual(r, {
     success: true,
     offset: 3,
-    value: '',
+    value: undefined,
   });
 });
 
 test('and$ sad', () => {
   const r = and$(lit('xy'))(mkState('abcdef', 0));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 0);
+  assert.equal(r.error.source, 'and$');
 });
 
-  test('and$ sad: different offset', () => {
+test('and$ sad: different offset', () => {
   const r = and$(lit('xy'))(mkState('abcdef', 3));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 3,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 3);
+  assert.equal(r.error.source, 'and$');
 });
 
 
@@ -306,7 +283,7 @@ test('not happy', () => {
   assert.deepEqual(r, {
     success: true,
     offset: 0,
-    value: '',
+    value: undefined,
   });
 });
 
@@ -315,33 +292,27 @@ test('not happy: different offset', () => {
   assert.deepEqual(r, {
     success: true,
     offset: 3,
-    value: '',
+    value: undefined,
   });
 });
 
 test('not sad', () => {
   const r1 = not$(lit('abc'))(mkState('abcdef', 0));
-  assert.deepEqual(r1, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r1.success, false);
+  assert.equal(r1.offset, 0);
+  assert.equal(r1.error.source, 'not$');
 
   const r2 = not$(lit(''))(mkState('abc', 0));
-  assert.deepEqual(r2, {
-    success: false,
-    offset: 0,
-    value: '',
-  });
+  assert.equal(r2.success, false);
+  assert.equal(r2.offset, 0);
+  assert.equal(r2.error.source, 'not$');
 });
 
 test('not sad: different offset', () => {
   const r = not$(lit('def'))(mkState('abcdef', 3));
-  assert.deepEqual(r, {
-    success: false,
-    offset: 3,
-    value: '',
-  });
+  assert.equal(r.success, false);
+  assert.equal(r.offset, 3);
+  assert.equal(r.error.source, 'not$');
 });
 
 
@@ -353,7 +324,7 @@ test('many happy', () => {
   assert.deepEqual(r1, {
     success: true,
     offset: 6,
-    value: 'ababab',
+    value: ['ab', 'ab', 'ab'],
   });
 });
 
@@ -362,7 +333,7 @@ test('many happy: different offset', () => {
   assert.deepEqual(r, {
     success: true,
     offset: 6,
-    value: 'abab',
+    value: ['ab', 'ab'],
   });
 });
 
@@ -371,7 +342,7 @@ test('many sad', () => {
   assert.deepEqual(r, {
     success: true, // this must be true
     offset: 0,
-    value: '',
+    value: [],
   });
 });
 
@@ -380,7 +351,7 @@ test('many sad: different offset', () => {
   assert.deepEqual(r, {
     success: true, // this must be true
     offset: 2,
-    value: '',
+    value: [],
   });
 });
 
@@ -401,12 +372,12 @@ test('many sad: should throw to prevent from loop by non consuming success.', ()
   );
 });
 
-test('many sad: should throw in case of max attempt over run.', () => {
+test('many sad: should throw in case of max attempt violation.', () => {
   const r1 = many(lit('ab'), 3)(mkState('abababx', 0));
   assert.deepEqual(r1, {
     success: true,
     offset: 6,
-    value: 'ababab',
+    value: ['ab', 'ab', 'ab'],
   });
 
   assert.throws(
@@ -418,7 +389,7 @@ test('many sad: should throw in case of max attempt over run.', () => {
   assert.deepEqual(r2, {
     success: true,
     offset: 0,
-    value: '',
+    value: [],
   });
 
   assert.throws(
@@ -430,6 +401,6 @@ test('many sad: should throw in case of max attempt over run.', () => {
   assert.deepEqual(r3, {
     success: true,
     offset: 2,
-    value: 'ab',
+    value: ['ab'],
   });
 });
