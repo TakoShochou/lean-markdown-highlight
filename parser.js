@@ -1,6 +1,6 @@
 //@ts-check
 
-import { validateHeaderValue } from "node:http";
+
 
 /**
  * @typedef {{
