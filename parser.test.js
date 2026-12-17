@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lit, seq, or, and$, not$, ctorState} from './parser.js';
+import {lit, seq, or, and$, not$, many, mkState} from './parser.js';
 
 
 
 // lit
 
 test('lit happy', () => {
-  const r = lit('abc')(ctorState('abcdef', 0));
+  const r = lit('abc')(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 'abc'.length,
@@ -16,7 +16,7 @@ test('lit happy', () => {
 });
 
 test('lit happy: different offset', () => {
-  const r = lit('def')(ctorState('abcdef', 3));
+  const r = lit('def')(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: true,
     offset: 3 + 'def'.length,
@@ -25,7 +25,7 @@ test('lit happy: different offset', () => {
 });
 
 test('lit sad', () => {
-  const r = lit('xyz')(ctorState('abcdef', 0));
+  const r = lit('xyz')(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -34,7 +34,7 @@ test('lit sad', () => {
 });
 
 test('lit sad: different offset', () => {
-  const r = lit('xyz')(ctorState('abcdef', 3));
+  const r = lit('xyz')(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: false,
     offset: 3,
@@ -47,7 +47,7 @@ test('lit sad: different offset', () => {
 // seq
 
 test('seq happy', () => {
-  const r = seq(lit('ab'))(lit('cd'))(ctorState('abcdef', 0));
+  const r = seq(lit('ab'))(lit('cd'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 4,
@@ -56,7 +56,7 @@ test('seq happy', () => {
 });
 
 test('seq sad: arg1', () => {
-  const r = seq(lit('xy'))(lit('cd'))(ctorState('abcdef', 0));
+  const r = seq(lit('xy'))(lit('cd'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -65,7 +65,7 @@ test('seq sad: arg1', () => {
 });
 
 test('seq sad: arg2', () => {
-  const r = seq(lit('ab'))(lit('xy'))(ctorState('abcdef', 0));
+  const r = seq(lit('ab'))(lit('xy'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -78,7 +78,7 @@ test('seq sad: arg2', () => {
 // or
 
 test('or happy: arg1', () => {
-  const r = or(lit('ab'))(lit('cde'))(ctorState('abcdef', 0));
+  const r = or(lit('ab'))(lit('cde'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 2,
@@ -87,7 +87,7 @@ test('or happy: arg1', () => {
 });
 
 test('or happy: arg1 different offset', () => {
-  const r = or(lit('def'))(lit('xyz'))(ctorState('abcdef', 3));
+  const r = or(lit('def'))(lit('xyz'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: true,
     offset: 3 + 'def'.length,
@@ -96,7 +96,7 @@ test('or happy: arg1 different offset', () => {
 });
 
 test('or happy: arg2', () => {
-  const r = or(lit('xy'))(lit('abc'))(ctorState('abcdef', 0));
+  const r = or(lit('xy'))(lit('abc'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 3,
@@ -105,7 +105,7 @@ test('or happy: arg2', () => {
 });
 
 test('or happy: arg2 different offset', () => {
-  const r = or(lit('xy'))(lit('def'))(ctorState('abcdef', 3));
+  const r = or(lit('xy'))(lit('def'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: true,
     offset: 3 + 'def'.length,
@@ -114,7 +114,7 @@ test('or happy: arg2 different offset', () => {
 });
 
 test('or sad', () => {
-  const r = or(lit('xy'))(lit('pqr'))(ctorState('abcdef', 0));
+  const r = or(lit('xy'))(lit('pqr'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -123,7 +123,7 @@ test('or sad', () => {
 });
 
 test('or sad: different offset', () => {
-  const r = or(lit('xy'))(lit('pqr'))(ctorState('abcdef', 3));
+  const r = or(lit('xy'))(lit('pqr'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: false,
     offset: 3,
@@ -136,7 +136,7 @@ test('or sad: different offset', () => {
 // and$
 
 test('and$ happy', () => {
-  const r = and$(lit('ab'))(ctorState('abcdef', 0));
+  const r = and$(lit('ab'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 0,
@@ -145,7 +145,7 @@ test('and$ happy', () => {
 })
 
 test('and$ happy: different offset', () => {
-  const r = and$(lit('de'))(ctorState('abcdef', 3));
+  const r = and$(lit('de'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: true,
     offset: 3,
@@ -154,7 +154,7 @@ test('and$ happy: different offset', () => {
 });
 
 test('and$ sad', () => {
-  const r = and$(lit('xy'))(ctorState('abcdef', 0));
+  const r = and$(lit('xy'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -163,7 +163,7 @@ test('and$ sad', () => {
 });
 
   test('and$ sad: different offset', () => {
-  const r = and$(lit('xy'))(ctorState('abcdef', 3));
+  const r = and$(lit('xy'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: false,
     offset: 3,
@@ -175,7 +175,7 @@ test('and$ sad', () => {
 
 // not$
 test('not happy', () => {
-  const r = not$(lit('xyz'))(ctorState('abcdef', 0));
+  const r = not$(lit('xyz'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: true,
     offset: 0,
@@ -184,7 +184,7 @@ test('not happy', () => {
 });
 
 test('not happy: different offset', () => {
-  const r = not$(lit('xyz'))(ctorState('abcdef', 3));
+  const r = not$(lit('xyz'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: true,
     offset: 3,
@@ -193,7 +193,7 @@ test('not happy: different offset', () => {
 });
 
 test('not sad', () => {
-  const r = not$(lit('abc'))(ctorState('abcdef', 0));
+  const r = not$(lit('abc'))(mkState('abcdef', 0));
   assert.deepEqual(r, {
     success: false,
     offset: 0,
@@ -202,7 +202,7 @@ test('not sad', () => {
 });
 
 test('not sad: different offset', () => {
-  const r = not$(lit('def'))(ctorState('abcdef', 3));
+  const r = not$(lit('def'))(mkState('abcdef', 3));
   assert.deepEqual(r, {
     success: false,
     offset: 3,
@@ -213,3 +213,70 @@ test('not sad: different offset', () => {
 
 
 // many
+
+test('many happy', () => {
+  const r = many(lit('ab'))(mkState('abababx', 0));
+  assert.deepEqual(r, {
+    success: true,
+    offset: 6,
+    value: 'ababab',
+  });
+});
+
+test('many happy: different offset', () => {
+  const r = many(lit('ab'))(mkState('abababx', 2));
+  assert.deepEqual(r, {
+    success: true,
+    offset: 6,
+    value: 'abab',
+  });
+});
+
+test('many sad', () => {
+  const r = many(lit('xy'))(mkState('abababx', 0));
+  assert.deepEqual(r, {
+    success: true, // this must be true
+    offset: 0,
+    value: '',
+  });
+});
+
+test('many sad: different offset', () => {
+  const r = many(lit('xy'))(mkState('abababx', 2));
+  assert.deepEqual(r, {
+    success: true, // this must be true
+    offset: 2,
+    value: '',
+  });
+});
+
+test('many sad: should throw if max is not natural number.', () => {
+  assert.throws(
+    () => many(lit('ab'), -1)(mkState('abababx', 0))
+  );
+
+  assert.throws(
+    () => many(lit('ab'), 1.5)(mkState('abababx', 0))
+  );
+});
+
+test('many sad: should throw to prevent from loop by non consuming success.', () => {
+  assert.throws(
+    () => many(and$(lit('ab')))(mkState('abababx', 0)),
+    Error,
+  );
+});
+
+test('many sad: should throw in case of max attempt over run.', () => {
+  const r = many(lit('ab'), 3)(mkState('abababx', 0));
+  assert.deepEqual(r, {
+    success: true,
+    offset: 6,
+    value: 'ababab',
+  });
+
+  assert.throws(
+    () => many(lit('ab'), 2)(mkState('abababx', 0)),
+    Error,
+  );
+});

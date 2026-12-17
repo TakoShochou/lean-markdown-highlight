@@ -1,5 +1,7 @@
 //@ts-check
 
+import { validateHeaderValue } from "node:http";
+
 /**
  * @typedef {{
  *   input : string,
@@ -13,6 +15,8 @@
  * }} Result
  *
  * @typedef {(s: State) => Result} Parser
+ *
+ * @typedef {{value: string}} Error
  */
 
 /**
@@ -23,8 +27,8 @@
  */
 const lit = a => s => {
   if (s.input.startsWith(a, s.offset))
-    return ctorResult(true, s.offset + a.length, a);
-  return ctorResult(false, s.offset, '');
+    return mkResult(true, s.offset + a.length, a);
+  return mkResult(false, s.offset, '');
 };
 
 /**
@@ -35,12 +39,12 @@ const lit = a => s => {
 const seq = a => b => s => {
   const ra = a(s);
   if (ra.success === false)
-      return ctorResult(false, s.offset, '');
-  const s1 = ctorState(s.input, ra.offset);
+      return mkResult(false, s.offset, '');
+  const s1 = mkState(s.input, ra.offset);
   const rb = b(s1);
   if (rb.success === false)
-    return ctorResult(false, s.offset, '');
-  return ctorResult(true, rb.offset, ra.value + rb.value);
+    return mkResult(false, s.offset, '');
+  return mkResult(true, rb.offset, ra.value + rb.value);
 };
 
 /**
@@ -50,37 +54,70 @@ const seq = a => b => s => {
 const or = a => b => s => {
   const ra = a(s);
   if (ra.success)
-    return ctorResult(true, ra.offset, ra.value);
+    return mkResult(true, ra.offset, ra.value);
   const rb = b(s);
   if (rb.success)
-    return ctorResult(true, rb.offset, rb.value);
-  return ctorResult(false, s.offset, '');
+    return mkResult(true, rb.offset, rb.value);
+  return mkResult(false, s.offset, '');
 };
 
 /**
- * no consuming and
+ * peek and
+ * this doesn't consume input.
  * @type {(a: Parser) => Parser}
  */
 const and$ = a => s => {
   const ra = a(s);
-  return ctorResult(ra.success, s.offset, '');
+  return mkResult(ra.success, s.offset, '');
 }
 
 /**
- * no consuming not
+ * peek not
+ * this doesn't consume input.
  * @type {(a: Parser) => Parser}
  */
 const not$ = a => s => {
   const ra = a(s);
-  return ctorResult(!ra.success, s.offset, '');
+  return mkResult(!ra.success, s.offset, '');
 }
 
-function many(a) {
+/**
+ * many (0 matching succeeds)
+ * this always returns success as true.
+ * if max = 2 and input is 'ababab' with offset 0, many(lit('ab')) succeeds.
+ * but under the same condition except for max = 1, many(lit('ab')) fails.
+ * this behavior is required to distinguish TODO from TODO.
+ * default: max = 10
+ * @param {Parser} a
+ * @param {number} [max=10]
+ * @returns {Parser}
+ */
+const many = (a, max = 10) => {
+  if (!Number.isSafeInteger(max))
+      throw new Error(`many: invalid argument max=${max}`);
+  if (max < 0) throw new Error(`many: invalid argument max=${max}`);
 
-}
+  /** @type {(s: State, n: number, v: string) => Result} */
+  const go = (s, n, v) => {
+    const ra = a(s);
+    if(!ra.success)            return mkResult(true, s.offset, v);
+    if(ra.offset === s.offset) throw new Error('many: loop detected');
+    if(n >= max)               throw new Error('many: max attempt reached');
 
-function many1(a) {
+    return go(mkState(s.input, ra.offset), n + 1, v + ra.value);
+  };
 
+  return s => go(s, 0, '');
+};
+
+/**
+ * many (at least 1 matching succeeds)
+ * this always returns success as true.
+ * default: max = 10
+ * @type {(max?: number) => (a: Parser) => Parser}
+ */
+const many1 = (max = 10) => a => s => {
+  return mkResult(false, s.offset, '');
 }
 
 function option(a) {
@@ -93,7 +130,7 @@ function option(a) {
  * @param {number} offset
  * @returns {State}
  */
-function ctorState(input, offset) {
+function mkState(input, offset) {
   return {
     input,
     offset,
@@ -107,7 +144,7 @@ function ctorState(input, offset) {
  * @param {string} value
  * @returns {Result}
  */
-function ctorResult(success, offset, value) {
+function mkResult(success, offset, value) {
   return {
     success,
     offset,
@@ -117,11 +154,26 @@ function ctorResult(success, offset, value) {
 
 /**
  *
- * @param {string} input
- * @returns {Result}
+ * @param {string} value
+ * @returns {Error}
  */
-function parse(input) {
-  return ctorResult(false, 0, '');
+function mkError(value) {
+  return {
+    value,
+  };
+}
+
+/**
+ * @param {Parser} parser
+ * @param {string} input
+ * @returns {Result | Error}
+ */
+function parse(parser, input) {
+  try {
+    return parser(mkState(input, 0));
+  } catch (e) {
+    return mkError('sth wrong');
+  }
 }
 
 export {
@@ -130,6 +182,7 @@ export {
   or,
   and$,
   not$,
-  ctorState,
-  ctorResult,
+  many,
+  mkState,
+  parse,
 }
