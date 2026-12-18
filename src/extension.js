@@ -2,8 +2,12 @@
 /// <reference path="./vscode-v1.151.0.d.ts" />
 /// <reference lib="esnext.iterator" />
 
-const vscode = require('vscode');
-
+// const vscode = require('vscode');
+import * as vscode from 'vscode';
+import {
+  extractMarkdownBlocks,
+  extractMarkdownLines,
+} from './markdown.js';
 
 
 /**
@@ -35,7 +39,7 @@ const vscode = require('vscode');
  *   kind  : keyof Result,
  *   start : number,
  *   end   : number,
-*  }} MyRange
+ *  }} MyRange
  */
 
 
@@ -319,94 +323,6 @@ function analyzeBlock(document, lines) {
 
 
 
-/** Lean のコメントから Markdown 領域を抽出する。
- * @param {vscode.TextDocument} document
- * @returns {Array<Array<{text: string, offset: number}>>}
- */
-function extractMarkdownBlocks(document) {
-
-  // ブロック形式: /-md ... -/
-  const blockRegex = /\/-md\b([\s\S]*?)-\//g;
-
-  /**
-   * @typedef {Array<{text: string, offset: number}>} ReturnItem
-   * @type {Array<ReturnItem>}
-   */
-  const blocks = document.getText().matchAll(blockRegex)
-    .map(match => {
-      // match[0] : /-mdからはじまって-/で終わるまでの文字列
-      // match[1] : /-mdと-/の間にある文字列（改行含む）
-      const bodyStart = match.index + '/-md'.length;
-
-      /** @type {ReturnItem} */
-      return match[1].split('\n').reduce(
-        /**
-         * @param {[ReturnItem, number]} _
-         * @param {string} text
-         * @returns {[ReturnItem, number]}
-        */
-        ([acc, offset], text) => [[...acc, {text, offset}], offset + text.length + 1]
-      , /**@type {[ReturnItem, number]} */
-      [[], bodyStart])[0];
-    }).toArray();
-
-  // TODO refactor from this line
-  // 行形式: --md ... --/md
-  let active = false;
-  let lineLines = [];
-
-  for (let lineNumber = 0; lineNumber < document.lineCount; lineNumber++) {
-    const line = document.lineAt(lineNumber);
-    const marker = line.text.match(/^\s*--\s*(\/?md)\s*$/);
-
-    if (marker) {
-      if (marker[1] === 'md') {
-        active = true;
-        lineLines = [];
-      } else if (active) {
-        blocks.push(lineLines);
-        active = false;
-        lineLines = [];
-      } // if
-      continue;
-    } // if
-
-    if (!active) continue;
-
-    const comment = line.text.match(/^(\s*)--(?: ?)(.*)$/);
-
-    if (comment) {
-      const prefixLength =
-        comment[1].length + 2 +
-        (line.text[comment[1].length + 2] === ' ' ? 1 : 0);
-
-      lineLines.push({
-        text: comment[2],
-        offset: document.offsetAt(
-          new vscode.Position(lineNumber, prefixLength)
-        ), // offsetAt
-      }); // lineLines.push
-    } else if (line.text.trim() === '') {
-      lineLines.push({
-        text: '',
-        offset: document.offsetAt(
-          new vscode.Position(lineNumber, line.text.length)
-        ), // offsetAt
-      }); // lineLines.push
-    } else {
-      blocks.push(lineLines);
-      active = false;
-      lineLines = [];
-    } // if
-  } // for
-
-  if (active) blocks.push(lineLines);
-
-  return blocks;
-} // function extractMarkdownBlocks
-
-
-
 /**
  * @param {vscode.TextEditor | undefined} editor
  */
@@ -414,7 +330,8 @@ function update(editor) {
   if (!editor) return;
   if (!['lean', 'lean4'].includes(editor.document.languageId)) return;
 
-  const result = extractMarkdownBlocks(editor.document)
+  const result = extractMarkdownBlocks(editor.document.getText())
+    .concat(extractMarkdownLines(document))
     .map(block => analyzeBlock(editor.document, block))
     .reduce((acc, cur) => ({
       text: acc.text.concat(cur.text),
@@ -470,7 +387,8 @@ function deactivate() { }
 
 
 
-module.exports = {
+//module.exports = {
+export {
   activate,
   deactivate,
 };

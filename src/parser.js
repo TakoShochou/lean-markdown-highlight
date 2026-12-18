@@ -207,14 +207,20 @@ const option = a => s => {
 /**
  * @template A
  * @template B
- * @param {Parser<A>} p
  * @param {(_: A) => B} f
- * @returns {Parser<B>}
+ * @returns {(a: Result<A>) => Result<B>}
  */
-const map = (p, f) => ({
+const map = f => a => {
+  if (a.success) return mkResultOk(a.source, a.offset, f(a.value));
+  return a;
+};
 
-});
-
+/**
+ * @template A
+ * @param {Result<A>} a
+ * @returns {A | undefined}
+ */
+const extract = a => a.success ? a.value : undefined;
 
 /**
  *
@@ -291,6 +297,8 @@ export {
   not$,
   many,
   option,
+  map,
+  extract,
   mkState,
   mkResultOk,
   mkResultNg,

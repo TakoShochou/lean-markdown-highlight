@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lit, regex, seq2, seq, or, and$, not$, many, option, mkState, mkResultOk, mkResultNg, parse} from './parser.js';
-import { dir, log } from 'node:console';
-import { sourceMapsEnabled } from 'node:process';
 
 
 

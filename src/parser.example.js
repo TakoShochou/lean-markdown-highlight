@@ -1,6 +1,10 @@
 import * as P from './parser.js';
 
 const log = console.log.bind(null, '[example]');
+const dir = data => {
+  log();
+  console.dir(data, {depth: null});
+};
 
 {
   const test = '## Group Theory';
@@ -9,7 +13,8 @@ const log = console.log.bind(null, '[example]');
   const pSpace = P.lit(' ');
   const pBody = (P.regex('.*'));
   const parser = P.seq(pMarker, pSpace, pBody);
-  log(P.parse(parser, test));
+  const result = P.parse(parser, test);
+  dir(P.extract(P.map(x => x[1].value)(result)));
 }
 
 {
@@ -27,5 +32,5 @@ const log = console.log.bind(null, '[example]');
     );
   const pBold = P.seq(P.lit('**'), P.many(pChar), P.lit('**'));
   const parser = P.seq(pString, pBold, pString);
-  log(P.parse(parser, test));
+  //dir(P.parse(parser, test));
 }

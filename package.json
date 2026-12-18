@@ -21,7 +21,7 @@
   "activationEvents": [
     "onLanguage:lean4"
   ],
-  "main": "./extension.js",
+  "main": "./src/extension.js",
   "type": "module",
   "extensionDependencies": [
     "leanprover.lean4"
