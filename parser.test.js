@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lit, regex, seq2, seq, or, and$, not$, many, many1, mkState, parse} from './parser.js';
+import {lit, regex, seq2, seq, or, and$, not$, many, mkState, mkResultOk, mkResultNg, parse} from './parser.js';
 import { dir, log } from 'node:console';
 
 
@@ -377,165 +377,126 @@ test('not$ sad: different offset', () => {
 
 // many
 
-test('many happy', () => {
-  const r1 = many(lit('ab'))(mkState('abababx', 0));
-  assert.deepEqual(r1, {
-    source: 'many',
-    success: true,
-    offset: 6,
-    value: [
-      {source: 'lit', success: true, offset: 2, value: 'ab'},
-      {source: 'lit', success: true, offset: 4, value: 'ab'},
-      {source: 'lit', success: true, offset: 6, value: 'ab'},
-    ],
-  });
-});
+test('many: succeeds with zero matches', () => {
+  const r = many(lit('a'))(mkState('bbb', 0));
 
-test('many happy: different offset', () => {
-  const r = many(lit('ab'))(mkState('abababx', 2));
   assert.deepEqual(r, {
     source: 'many',
     success: true,
-    offset: 6,
-    value: [
-      {source: 'lit', success: true, offset: 4, value: 'ab'},
-      {source: 'lit', success: true, offset: 6, value: 'ab'},
-    ],
-  });
-});
-
-test('many sad', () => {
-  const r = many(lit('xy'))(mkState('abababx', 0));
-  assert.deepEqual(r, {
-    source: 'many',
-    success: true, // this must be true
     offset: 0,
     value: [],
   });
 });
 
-test('many sad: different offset', () => {
-  const r = many(lit('xy'))(mkState('abababx', 2));
+test('many: succeeds with one match', () => {
+  const r = many(lit('a'))(mkState('ab', 0));
+
   assert.deepEqual(r, {
     source: 'many',
-    success: true, // this must be true
-    offset: 2,
-    value: [],
+    success: true,
+    offset: 1,
+    value: [
+      { source: 'lit', success: true, offset: 1, value: 'a' },
+    ],
   });
 });
 
-test('many sad: should throw if max is not natural number.', () => {
-  assert.throws(
-    () => many(lit('ab'), -1)(mkState('abababx', 0))
-  );
+test('many: succeeds with multiple matches', () => {
+  const r = many(lit('ab'))(mkState('abababc', 0));
 
-  assert.throws(
-    () => many(lit('ab'), 1.5)(mkState('abababx', 0))
-  );
-});
-
-test('many sad: should throw to prevent from loop by non consuming success.', () => {
-  assert.throws(
-    () => many(and$(lit('ab')))(mkState('abababx', 0)),
-    Error,
-  );
-});
-
-test('many sad: should throw in case of max attempt violation.', () => {
-  const r1 = many(lit('ab'), 3)(mkState('abababx', 0));
-  assert.deepEqual(r1, {
+  assert.deepEqual(r, {
     source: 'many',
     success: true,
     offset: 6,
     value: [
-      {source: 'lit', success: true, offset: 2, value: 'ab'},
-      {source: 'lit', success: true, offset: 4, value: 'ab'},
-      {source: 'lit', success: true, offset: 6, value: 'ab'},
-    ],
-  });
-
-  assert.throws(
-    () => many(lit('ab'), 2)(mkState('abababx', 0)),
-    Error,
-  );
-
-  const r2 = many(lit('x'), 0)(mkState('abc', 0));
-  assert.deepEqual(r2, {
-    source: 'many',
-    success: true,
-    offset: 0,
-    value: [],
-  });
-
-  assert.throws(
-    () => many(lit('a'), 0)(mkState('aaa', 0)),
-    Error,
-  );
-
-  const r3 = many(lit('ab'), 1)(mkState('abc', 0));
-  assert.deepEqual(r3, {
-    source: 'many',
-    success: true,
-    offset: 2,
-    value: [{source: 'lit', success: true, offset: 2, value: 'ab'}],
-  });
-});
-
-
-
-// many1
-
-test('many1 happy: at least 1 attemp succeeds', () => {
-  const r1 = many1(lit('ab'))(mkState('abcabc', 0));
-  assert.deepEqual(r1, {
-    source: 'many1',
-    success: true,
-    offset: 2,
-    value: [
-      {source: 'lit', success: true, offset: 2, value: 'ab'}
+      { source: 'lit', success: true, offset: 2, value: 'ab' },
+      { source: 'lit', success: true, offset: 4, value: 'ab' },
+      { source: 'lit', success: true, offset: 6, value: 'ab' },
     ],
   });
 });
 
-test('many1 happy: success just after max attempt', () => {
-  const r1 = many1(lit('ab'), 2)(mkState('ababc', 0));
-dir(r1, {depth: null});
-  assert.deepEqual(r1, {
-    source: 'many1',
+test('many: stops when parser fails', () => {
+  const r = many(lit('ab'))(mkState('ababac', 0));
+
+  assert.deepEqual(r, {
+    source: 'many',
     success: true,
     offset: 4,
     value: [
-      {source: 'lit', success: true, offset: 2, value: 'ab'},
-      {source: 'lit', success: true, offset: 4, value: 'ab'},
+      { source: 'lit', success: true, offset: 2, value: 'ab' },
+      { source: 'lit', success: true, offset: 4, value: 'ab' },
     ],
   });
 });
 
-test('many1 sad: failure just after max attempt', () =>
-  assert.throws(
-    () => many1(lit('ab'), 2)(mkState('abababc', 0))
-  ),
-  Error,
-);
+test('many: throws on zero-width success', () => {
+  const p = s => ({
+    source: 'test',
+    success: true,
+    offset: s.offset, // no offset progress leads to loop
+    value: 'x',
+  });
 
-test('many1 sad: 0 maches', () => {
-  const r1 = many1(lit('xy'))(mkState('abababx', 0));
-  assert.deepEqual(r1, {
-    source: 'many1',
-    success: false, // many1 should be false in contrast to many
-    offset: 0,
-    error: {
-      errorSource: 'many1',
-      errorOffset: undefined,
-      expect: undefined,
-      actual: undefined,
-    },
+  assert.throws(
+    () => many(p)(mkState('abc', 0)),
+    Error,
+  );
+
+  assert.throws(
+    () => many(and$(lit('a')))(mkState('abc', 0)),
+    Error,
+  );
+});
+
+test('many: respects initial offset', () => {
+  const r = many(lit('a'))(mkState('xxaab', 2));
+
+  assert.deepEqual(r, {
+    source: 'many',
+    success: true,
+    offset: 4,
+    value: [
+      { source: 'lit', success: true, offset: 3, value: 'a' },
+      { source: 'lit', success: true, offset: 4, value: 'a' },
+    ],
   });
 });
 
-test('many1 sad: loop', () =>
-  assert.throws(
-    () => many1(and$(lit('ab')))(mkState('abababc', 0))
-  ),
-  Error,
-);
+test('many: restores offset when parser fails after consuming input', () => {
+  const p = s => {
+    if (s.input[s.offset] === 'a')
+      return mkResultOk('test', s.offset + 1, 'a');
+
+    return mkResultNg('test', s.offset + 1, 'unexpected character');
+  };
+
+  const r = many(p)(mkState('ab', 0));
+
+  assert.deepEqual(r, {
+    source: 'many',
+    success: true,
+    offset: 1,
+    value: [
+      { source: 'test', success: true, offset: 1, value: 'a' },
+    ],
+  });
+});
+
+test('many: restores non-zero offset when parser fails after consuming input', () => {
+  const p = s => ({
+    source: 'test',
+    success: false,
+    offset: s.offset + 1,
+    error: 'unexpected character',
+  });
+
+  const r = many(p)(mkState('xab', 1));
+
+  assert.deepEqual(r, {
+    source: 'many',
+    success: true,
+    offset: 1,
+    value: [],
+  });
+});

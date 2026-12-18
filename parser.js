@@ -164,75 +164,28 @@ const not$ = a => s => {
  * many (0 matching succeeds)
  *
  * this always returns success as true.
- * this, however, may throw in case of loop and max attempt.
- * if max = 3, and input is 'ababab' with offset 0, many(lit('ab')) succeeds.
- * but under the same conditions, except for max = 2, many(lit('ab')) throws.
- * this behavior is required to distinguish max attempt violation from normal
- * termination: normal termination occurs when attempt max + 1 fails, after
- * exactly max successful matches.
+ * if a parser that doesn't progress the offset like and$ is passed to the argument,
+ * many detects loop then throws.
  *
  * @template A
  * @param {Parser<A>} a
- * @param {number} [max=10]
- * @returns {Parser<Array<Result<A>>>}
- * @throws {Error}
- */
-const many = (a, max = 10) => {
-  if (!Number.isSafeInteger(max))
-      throw new Error(`many: invalid argument max=${max}`);
-  if (max < 0) throw new Error(`many: invalid argument max=${max}`);
-
-  /** @type {(s: State, n: number, v: Array<Result<A>>) => Result<Array<Result<A>>>} */
-  const go = (s, n, v) => {
-    const ra = a(s);
-    if(!ra.success)
-      return mkResultOk('many', s.offset, v);
-    if(ra.offset === s.offset)
-      throw new Error(`many: loop detected. value=${ra.value} input=${s.input}`);
-    if(n >= max) {
-      throw new Error(`many: max attempt reached. value=${ra.value} input=${s.input}`);
-    }
-
-    return go(mkState(s.input, ra.offset), n + 1, [...v, ra]);
-  };
-
-  return s => go(s, 0, []);
-};
-
-/**
- * many (at least 1 matching succeeds)
- *
- * this returns success as false if it fails in contrast to many.
- *
- * @template A
- * @param {Parser<A>} a
- * @param {number} [max=10]
  * @returns {Parser<Array<Result<A>>>}
  */
-const many1 = (a, max = 10) => s => {
-  if (!Number.isSafeInteger(max))
-    throw new Error(`many: invalid argument max=${max}`);
-  if (max < 0) throw new Error(`many: invalid argument max=${max}`);
-
-  const ra = a(s);
-  if (ra.success === false) return mkResultNg('many1', s.offset, 'many1');
-
-  /** @type {(s: State, n: number, v: Array<Result<A>>) => Result<Array<Result<A>>>} */
-  const go = (s1, n, v) => {
+const many = (a) => {
+  /**
+   * @param {Array<Result<A>>} v
+   * @returns {Parser<Array<Result<A>>>}
+   */
+  const go = v => s1 => {
     const r1 = a(s1);
-    if(!r1.success) return mkResultOk('many1', s1.offset, v);
+    const s2 = mkState(s1.input, r1.offset);
+    if (r1.success === false) return mkResultOk('many', s1.offset, v);
     if(r1.offset === s1.offset)
-      throw new Error(`many: loop detected. value=${r1.value} input=${s1.input}`);
-    if(n >= max) {
-      throw new Error(`many: max attempt reached. max=${max} value=${r1.value} input=${s1.input}`);
-    }
-
-    return go(mkState(s1.input, r1.offset), n + 1, [...v, r1]);
+      throw new Error(`many: loop detected. source=${r1.source} input=${s1.input}`);
+    return go([...v, r1])(s2);
   };
-
-  const s1 = mkState(s.input, ra.offset);
-  return go(s1, 1, [ra]);
-}
+  return go([]);
+};
 
 /**
  *
@@ -331,7 +284,8 @@ export {
   and$,
   not$,
   many,
-  many1,
   mkState,
+  mkResultOk,
+  mkResultNg,
   parse,
 }
