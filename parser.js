@@ -202,7 +202,7 @@ const many = (a, max = 10) => {
 /**
  * many (at least 1 matching succeeds)
  *
- * this returns success as false if if fails in contrast to many.
+ * this returns success as false if it fails in contrast to many.
  *
  * @template A
  * @param {Parser<A>} a
@@ -210,11 +210,39 @@ const many = (a, max = 10) => {
  * @returns {Parser<Array<Result<A>>>}
  */
 const many1 = (a, max = 10) => s => {
+  if (!Number.isSafeInteger(max))
+    throw new Error(`many: invalid argument max=${max}`);
+  if (max < 0) throw new Error(`many: invalid argument max=${max}`);
 
+  const ra = a(s);
+  if (ra.success === false) return mkResultNg('many1', s.offset, 'many1');
+
+  /** @type {(s: State, n: number, v: Array<Result<A>>) => Result<Array<Result<A>>>} */
+  const go = (s1, n, v) => {
+    const r1 = a(s1);
+    if(!r1.success) return mkResultOk('many1', s1.offset, v);
+    if(r1.offset === s1.offset)
+      throw new Error(`many: loop detected. value=${r1.value} input=${s1.input}`);
+    if(n >= max) {
+      throw new Error(`many: max attempt reached. max=${max} value=${r1.value} input=${s1.input}`);
+    }
+
+    return go(mkState(s1.input, r1.offset), n + 1, [...v, r1]);
+  };
+
+  const s1 = mkState(s.input, ra.offset);
+  return go(s1, 1, [ra]);
 }
 
-function option(a) {
-
+/**
+ *
+ * @template A
+ * @param {Parser<A>} a
+ * @returns {Parser<Result<A>>}
+ */
+const option = a => s => {
+  // TODO
+  return mkResultNg('option', 0, 'option');
 }
 
 /**

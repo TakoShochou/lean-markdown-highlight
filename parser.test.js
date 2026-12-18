@@ -374,7 +374,7 @@ test('not$ sad: different offset', () => {
 });
 
 
-// TODO ========================================================== Result.source
+
 // many
 
 test('many happy', () => {
@@ -497,8 +497,9 @@ test('many1 happy: at least 1 attemp succeeds', () => {
   });
 });
 
-test('many1 happy: success just after max threshold', () => {
-  const r1 = many1(lit('ab'), 1)(mkState('ababc', 0));
+test('many1 happy: success just after max attempt', () => {
+  const r1 = many1(lit('ab'), 2)(mkState('ababc', 0));
+dir(r1, {depth: null});
   assert.deepEqual(r1, {
     source: 'many1',
     success: true,
@@ -509,6 +510,13 @@ test('many1 happy: success just after max threshold', () => {
     ],
   });
 });
+
+test('many1 sad: failure just after max attempt', () =>
+  assert.throws(
+    () => many1(lit('ab'), 2)(mkState('abababc', 0))
+  ),
+  Error,
+);
 
 test('many1 sad: 0 maches', () => {
   const r1 = many1(lit('xy'))(mkState('abababx', 0));
@@ -528,13 +536,6 @@ test('many1 sad: 0 maches', () => {
 test('many1 sad: loop', () =>
   assert.throws(
     () => many1(and$(lit('ab')))(mkState('abababc', 0))
-  ),
-  Error,
-);
-
-test('many1 sad: failure just after max attempt', () =>
-  assert.throws(
-    () => many1(and$(lit('ab')), 2)(mkState('abababc', 0))
   ),
   Error,
 );
