@@ -31,6 +31,37 @@ function extractMarkdownBlocks(doc) {
     }).toArray();
 }
 
+
+
+
+const handleLineCommentHead = (currBlock, blocks, line, lineNumber) => {
+  const text = line; // TODO
+  const pos = new vscode.Position(lineNumber, 0); // TODO
+  const offset = document.offsetAt(pos);
+  /** @type {BlockItem} */
+  const item = {text, offset};
+  return currBlock.length > 0
+    ? [[...blocks, currBlock], [item], true]
+    : [blocks, [item], true]; // --md line should be included
+};
+
+const handleActiveLineComment = (currBlock, blocks, line, lineNumber) => {
+  const text = line; // TODO
+  const pos = new vscode.Position(lineNumber, 0) // TODO
+  const offset = document.offsetAt(pos);
+  /** @type {BlockItem} */
+  const item = {text, offset};
+  return [blocks, [...currBlock, item], true];
+};
+
+const handleActiveEmptyLine = (currBlock, blocks, line, lineNumber) => {
+  const pos = new vscode.Position(lineNumber, line.length);
+  const offset = document.offsetAt(pos);
+  /** @type {BlockItem} */
+  const item = {text: '', offset};
+  return [blocks, [...currBlock, item], true];
+};
+
 /** Lean のコメントから Markdown 領域を抽出する。
  * 行形式: --md ... --/md
  * @param {vscode.TextDocument} document
@@ -50,38 +81,24 @@ function extractMarkdownLines (document) {
     const isLineCommentLast = /--\/md(?:\s|$)/.test(line);
     const isLineComment = /--/.test(line);
 
-    if (isLineCommentHead) {
-      const text = line; // TODO
-      const pos = new vscode.Position(lineNumber, 0); // TODO
-      const offset = document.offsetAt(pos);
-      /** @type {BlockItem} */
-      const item = {text, offset};
-      return [blocks, [item], true]; // --md line should be included
-    }
+    // アクティブ状態開始、currBlock初期化（要素追加）
+    if (isLineCommentHead)
+      return handleLineCommentHead(blocks, line, lineNumber);
 
-    if (isActive && isLineCommentLast) {
-      return [[...blocks, currBlock], [], false]; // merge currBlock to blocks, reset currBlock
-    }
+    // merge currBlock to blocks, reset currBlock
+    if (isActive && isLineCommentLast)
+      return [[...blocks, currBlock], [], false];
 
     // early return if inactive
     if (isActive === false) return [blocks, currBlock, isActive];
 
-    if (isLineComment) { // アクティブ中の--行はcurrBlockに追加する
-      const text = line; // TODO
-      const pos = new vscode.Position(lineNumber, 0) // TODO
-      const offset = document.offsetAt(pos);
-      /** @type {BlockItem} */
-      const item = {text, offset};
-      return [blocks, [...currBlock, item], true];
-    }
+    // アクティブ中の--行はcurrBlockに追加する
+    if (isLineComment)
+      return handleActiveLineComment(currBlock, blocks, line, lineNumber);
 
-    if (line.trim() === '') { // アクティブ中の空行はcurrBlockに追加する
-      const pos = new vscode.Position(lineNumber, line.length);
-      const offset = document.offsetAt(pos);
-      /** @type {BlockItem} */
-      const item = {text: '', offset};
-      return [blocks, [...currBlock, item], true];
-    }
+    // アクティブ中の空行はcurrBlockに追加する
+    if (line.trim() === '')
+      return handleActiveEmptyLine(currBlock, blocks, line, lineNumber);
 
     // 暗黙のブロックの終了
     // それ以外のアクティブはblocksにcurrBlockを追加し、アクティブ状態とcurrBlockはリセット
