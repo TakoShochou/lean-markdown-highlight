@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lit, regex, seq2, seq, or, and$, not$, many, mkState, mkResultOk, mkResultNg, parse} from './parser.js';
+import {lit, regex, seq2, seq, or, and$, not$, many, option, mkState, mkResultOk, mkResultNg, parse} from './parser.js';
 import { dir, log } from 'node:console';
+import { sourceMapsEnabled } from 'node:process';
 
 
 
@@ -498,5 +499,44 @@ test('many: restores non-zero offset when parser fails after consuming input', (
     success: true,
     offset: 1,
     value: [],
+  });
+});
+
+
+
+// option
+
+test('option: combinatee succeeds with offset progress', () => {
+  const r1 = option(lit('a'))(mkState('abc', 0));
+  assert.deepEqual(r1, {
+    source: 'option',
+    success: true,
+    offset: 1, // do progress
+    value: {
+      source: 'lit',
+      success: true,
+      offset: 1,
+      value: 'a',
+    },
+  });
+});
+
+test('option: combinatee fails without offset progress', () => {
+  const r1 = option(lit(' '))(mkState('abc', 0));
+  assert.deepEqual(r1, {
+    source: 'option',
+    success: true,
+    offset: 0, // no progress
+    value: {
+      source: 'lit',
+      success: false,
+      offset: 0,
+      error: {
+        errorSource: 'lit',
+        errorOffset: undefined,
+        expect: undefined,
+        actual: undefined,
+      },
+    },
   });
 });

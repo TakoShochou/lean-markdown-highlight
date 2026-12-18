@@ -188,14 +188,20 @@ const many = (a) => {
 };
 
 /**
+ * optional combinator
  *
+ * if parser a succeeds, option succeeds and progress the offset in accordance
+ * with a'a offset.
+ * if parser a fails, option succeeds but the offset doesn't progress.
  * @template A
  * @param {Parser<A>} a
  * @returns {Parser<Result<A>>}
  */
 const option = a => s => {
-  // TODO
-  return mkResultNg('option', 0, 'option');
+  const r = a(s);
+  return r.success
+    ? mkResultOk('option', r.offset, r)  // offset = r
+    : mkResultOk('option', s.offset, r); // offset = s
 }
 
 /**
@@ -284,6 +290,7 @@ export {
   and$,
   not$,
   many,
+  option,
   mkState,
   mkResultOk,
   mkResultNg,
