@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lit, regex, seq2, seq, or, and$, not$, many, mkState, parse} from './parser.js';
+import {lit, regex, seq2, seq, or, and$, not$, many, many1, mkState, parse} from './parser.js';
+import { dir, log } from 'node:console';
 
 
 
@@ -136,7 +137,10 @@ test('seq2 happy', () => {
     source: 'seq2',
     success: true,
     offset: 4,
-    value: ['ab', 'cd'],
+    value: [
+      {source: 'lit', success: true, offset: 2, value: 'ab'},
+      {source: 'lit', success: true, offset: 4, value: 'cd'},
+      ],
   });
 });
 
@@ -171,18 +175,39 @@ test('seq2 sad: different offset', () => {
 test('test seq', () => {
   const p1 = lit('##');
   const p2 = lit(' ');
-  const p3 = many(regex('[a-zA-Z ]'), 15);
+  const p3 = many(regex('[a-zA-Z ]'), 8);
   const parser = seq(p1, p2, p3);
-  const r = parse(parser, '## quick brown fox');
-  assert.equal(r.success, true);
-  assert.equal(r.offset, 18);
-  assert.deepEqual(r.value[0], ['##', ' ']);
-  assert.deepEqual(
-    r.value[1],
-    ['q', 'u', 'i', 'c', 'k', ' ', 'b', 'r', 'o', 'w', 'n', ' ', 'f', 'o', 'x']
-  );
-  assert.equal(r.value[2], undefined);
-  assert.equal(r.value[3], undefined);
+  const r = parse(parser, '## foo bar');
+  assert.deepEqual(r, {
+    source: 'seq2', // seq is alias for folded seq2
+    success: true,
+    offset: 10,
+    value: [
+      {
+        source: 'seq2',
+        success: true,
+        offset: 3,
+        value: [
+          {source: 'lit', success: true, offset: 2, value: '##'},
+          {source: 'lit', success: true, offset: 3, value: ' '},
+        ],
+      },
+      {
+        source: 'many',
+        success: true,
+        offset: 10,
+        value: [
+          {source: 'regex', success: true, offset: 4, value: 'f'},
+          {source: 'regex', success: true, offset: 5, value: 'o'},
+          {source: 'regex', success: true, offset: 6, value: 'o'},
+          {source: 'regex', success: true, offset: 7, value: ' '},
+          {source: 'regex', success: true, offset: 8, value: 'b'},
+          {source: 'regex', success: true, offset: 9, value: 'a'},
+          {source: 'regex', success: true, offset: 10, value: 'r'},
+        ],
+      },
+    ],
+  });
 });
 
 
@@ -195,7 +220,7 @@ test('or happy: arg1', () => {
     source: 'or',
     success: true,
     offset: 2,
-    value: 'ab',
+    value: {source: 'lit', success: true, offset: 2, value: 'ab'},
   })
 });
 
@@ -205,7 +230,7 @@ test('or happy: first wins', () => {
     source: 'or',
     success: true,
     offset: 1,
-    value: 'a',
+    value: {source: 'lit', success: true, offset: 1, value: 'a'},
   });
 });
 
@@ -214,8 +239,8 @@ test('or happy: arg1 different offset', () => {
   assert.deepEqual(r, {
     source: 'or',
     success: true,
-    offset: 3 + 'def'.length,
-    value: 'def',
+    offset: 6,
+    value: {source: 'lit', success: true, offset: 3 + 'def'.length, value: 'def'},
   })
 });
 
@@ -225,7 +250,7 @@ test('or happy: arg2', () => {
     source: 'or',
     success: true,
     offset: 3,
-    value: 'abc',
+    value: {source: 'lit', success: true, offset: 3, value: 'abc'},
   })
 });
 
@@ -234,8 +259,8 @@ test('or happy: arg2 different offset', () => {
   assert.deepEqual(r, {
     source: 'or',
     success: true,
-    offset: 3 + 'def'.length,
-    value: 'def',
+    offset: 6,
+    value: {source: 'lit', success: true, offset: 3 + 'def'.length, value: 'def'},
   })
 });
 
@@ -304,7 +329,7 @@ test('and$ sad: different offset', () => {
 });
 
 
-// TODO ========================================================== Result.source
+
 // not$
 test('not$ happy', () => {
   const r = not$(lit('xyz'))(mkState('abcdef', 0));
@@ -349,7 +374,7 @@ test('not$ sad: different offset', () => {
 });
 
 
-
+// TODO ========================================================== Result.source
 // many
 
 test('many happy', () => {
@@ -358,7 +383,11 @@ test('many happy', () => {
     source: 'many',
     success: true,
     offset: 6,
-    value: ['ab', 'ab', 'ab'],
+    value: [
+      {source: 'lit', success: true, offset: 2, value: 'ab'},
+      {source: 'lit', success: true, offset: 4, value: 'ab'},
+      {source: 'lit', success: true, offset: 6, value: 'ab'},
+    ],
   });
 });
 
@@ -368,7 +397,10 @@ test('many happy: different offset', () => {
     source: 'many',
     success: true,
     offset: 6,
-    value: ['ab', 'ab'],
+    value: [
+      {source: 'lit', success: true, offset: 4, value: 'ab'},
+      {source: 'lit', success: true, offset: 6, value: 'ab'},
+    ],
   });
 });
 
@@ -415,7 +447,11 @@ test('many sad: should throw in case of max attempt violation.', () => {
     source: 'many',
     success: true,
     offset: 6,
-    value: ['ab', 'ab', 'ab'],
+    value: [
+      {source: 'lit', success: true, offset: 2, value: 'ab'},
+      {source: 'lit', success: true, offset: 4, value: 'ab'},
+      {source: 'lit', success: true, offset: 6, value: 'ab'},
+    ],
   });
 
   assert.throws(
@@ -441,6 +477,64 @@ test('many sad: should throw in case of max attempt violation.', () => {
     source: 'many',
     success: true,
     offset: 2,
-    value: ['ab'],
+    value: [{source: 'lit', success: true, offset: 2, value: 'ab'}],
   });
 });
+
+
+
+// many1
+
+test('many1 happy: at least 1 attemp succeeds', () => {
+  const r1 = many1(lit('ab'))(mkState('abcabc', 0));
+  assert.deepEqual(r1, {
+    source: 'many1',
+    success: true,
+    offset: 2,
+    value: [
+      {source: 'lit', success: true, offset: 2, value: 'ab'}
+    ],
+  });
+});
+
+test('many1 happy: success just after max threshold', () => {
+  const r1 = many1(lit('ab'), 1)(mkState('ababc', 0));
+  assert.deepEqual(r1, {
+    source: 'many1',
+    success: true,
+    offset: 4,
+    value: [
+      {source: 'lit', success: true, offset: 2, value: 'ab'},
+      {source: 'lit', success: true, offset: 4, value: 'ab'},
+    ],
+  });
+});
+
+test('many1 sad: 0 maches', () => {
+  const r1 = many1(lit('xy'))(mkState('abababx', 0));
+  assert.deepEqual(r1, {
+    source: 'many1',
+    success: false, // many1 should be false in contrast to many
+    offset: 0,
+    error: {
+      errorSource: 'many1',
+      errorOffset: undefined,
+      expect: undefined,
+      actual: undefined,
+    },
+  });
+});
+
+test('many1 sad: loop', () =>
+  assert.throws(
+    () => many1(and$(lit('ab')))(mkState('abababc', 0))
+  ),
+  Error,
+);
+
+test('many1 sad: failure just after max attempt', () =>
+  assert.throws(
+    () => many1(and$(lit('ab')), 2)(mkState('abababc', 0))
+  ),
+  Error,
+);

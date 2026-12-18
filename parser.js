@@ -89,7 +89,7 @@ const regex = pattern => s => {
  *
  * @template A
  * @template B
- * @type {(a: Parser<A>) => (b: Parser<B>) => Parser<[A, B]>}
+ * @type {(a: Parser<A>) => (b: Parser<B>) => Parser<[Result<A>, Result<B>]>}
  */
 const seq2 = a => b => s => {
   const ra = a(s);
@@ -99,11 +99,14 @@ const seq2 = a => b => s => {
   const rb = b(s1);
   if (rb.success === false)
     return mkResultNg('seq2', s.offset, 'seq2');
-  return mkResultOk('seq2', rb.offset, [ra.value, rb.value]);
+  return mkResultOk('seq2', rb.offset, [ra, rb]);
 };
 
 /**
  * variadic sequence
+ *
+ * this doesn't produce its own result but returns folded seq2 results.
+ * because of this, result AST doesn't contain seq but folded seq2.
  *
  * @param  {...Parser<*>} ps
  * @returns {Parser<[...*]>}
@@ -115,15 +118,15 @@ const seq = (...ps) => ps.reduce((acc, p) => seq2(acc)(p));
  *
  * @template A
  * @template B
- * @type {(a: Parser<A>) => (b: Parser<B>) => Parser<A|B>}
+ * @type {(a: Parser<A>) => (b: Parser<B>) => Parser<Result<A>|Result<B>>}
  */
 const or = a => b => s => {
   const ra = a(s);
   if (ra.success)
-    return mkResultOk('or', ra.offset, ra.value);
+    return mkResultOk('or', ra.offset, ra);
   const rb = b(s);
   if (rb.success)
-    return mkResultOk('or', rb.offset, rb.value);
+    return mkResultOk('or', rb.offset, rb);
   return mkResultNg('or', s.offset, 'or');
 };
 
@@ -171,7 +174,7 @@ const not$ = a => s => {
  * @template A
  * @param {Parser<A>} a
  * @param {number} [max=10]
- * @returns {Parser<Array<A>>}
+ * @returns {Parser<Array<Result<A>>>}
  * @throws {Error}
  */
 const many = (a, max = 10) => {
@@ -179,18 +182,18 @@ const many = (a, max = 10) => {
       throw new Error(`many: invalid argument max=${max}`);
   if (max < 0) throw new Error(`many: invalid argument max=${max}`);
 
-  /** @type {(s: State, n: number, v: Array<A>) => Result<Array<A>>} */
+  /** @type {(s: State, n: number, v: Array<Result<A>>) => Result<Array<Result<A>>>} */
   const go = (s, n, v) => {
     const ra = a(s);
     if(!ra.success)
-      return mkResultOk('many', s.offset,v);
+      return mkResultOk('many', s.offset, v);
     if(ra.offset === s.offset)
       throw new Error(`many: loop detected. value=${ra.value} input=${s.input}`);
     if(n >= max) {
       throw new Error(`many: max attempt reached. value=${ra.value} input=${s.input}`);
     }
 
-    return go(mkState(s.input, ra.offset), n + 1, [...v, (ra.value)]);
+    return go(mkState(s.input, ra.offset), n + 1, [...v, ra]);
   };
 
   return s => go(s, 0, []);
@@ -199,15 +202,15 @@ const many = (a, max = 10) => {
 /**
  * many (at least 1 matching succeeds)
  *
- * this always returns success as true.
+ * this returns success as false if if fails in contrast to many.
  *
  * @template A
  * @param {Parser<A>} a
  * @param {number} [max=10]
- * @returns {Parser<Array<A>>}
+ * @returns {Parser<Array<Result<A>>>}
  */
 const many1 = (a, max = 10) => s => {
-  return mkResultNg('many1', s.offset, 'many1');
+
 }
 
 function option(a) {
@@ -300,6 +303,7 @@ export {
   and$,
   not$,
   many,
+  many1,
   mkState,
   parse,
 }
